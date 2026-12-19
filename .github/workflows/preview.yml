@@ -10,7 +10,7 @@ on:
         default: clients
         options:
           - clients
-          - arm64
+          - hosts
 
 permissions:
   contents: read
@@ -22,7 +22,10 @@ concurrency:
 jobs:
   package:
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    strategy:
+      matrix:
+        build: ${{ fromJSON(inputs.target == 'hosts' && '["amd64","arm64"]' || '["clients"]') }}
+    runs-on: ${{ matrix.build == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -34,12 +37,12 @@ jobs:
           node-version-file: .nvmrc
       - if: inputs.target == 'clients'
         run: pnpm package:preview
-      - if: inputs.target == 'arm64'
-        run: pnpm package:arm64
+      - if: inputs.target == 'hosts'
+        run: pnpm package:${{ matrix.build }}
       - run: mkdir staging && cp -r scripts/out/preview-* staging/
       - uses: actions/upload-artifact@v4
         with:
-          name: preview
+          name: preview-${{ matrix.build }}
           path: staging/
           if-no-files-found: error
           compression-level: 0
@@ -54,7 +57,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: preview
+          pattern: preview-*
+          merge-multiple: true
       - name: Attach to the matching empty prerelease draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,12 +72,18 @@ jobs:
           draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq \
             ".[] | select(.tag_name==\"$tag\" and .draft and .prerelease and .target_commitish==\"$GITHUB_SHA\" and (.assets|length)==0) | .id")
           test -n "$draft"
-          sha256sum --check SHA256SUMS
-          if [[ "$TARGET" == arm64 ]]; then
-            files=("remote-browser-$version-linux-arm64.tar.gz")
+          if [[ "$TARGET" == hosts ]]; then
+            files=()
+            for arch in amd64 arm64; do
+              archive="remote-browser-$version-linux-$arch.tar.gz"
+              sha256sum "$archive" | cmp - "$archive.sha256"
+              cat "$archive.sha256" >> SHA256SUMS
+              files+=("$archive" "$archive.sha256")
+            done
           else
             files=("remote-browser-$version.apk" "postcard-webrtc-$version.zip")
           fi
+          sha256sum --check SHA256SUMS
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${files[@]}" SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
 

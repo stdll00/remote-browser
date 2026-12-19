@@ -2,7 +2,7 @@
 
 ## Supported path
 
-For Apple silicon or ARM64 Linux, see the [prebuilt host archive](arm64.md).
+For AMD64 and ARM64 hosts, see the [prebuilt container archives](containers.md).
 The commands below describe the source checkout on Linux.
 
 The primary path is Docker Engine plus Docker Compose v2 on a modern Linux distribution. The host

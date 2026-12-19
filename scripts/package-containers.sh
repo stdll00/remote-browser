@@ -51,11 +51,12 @@ for image in "${images[@]}"; do
 done
 docker image save -o "$bundle/images.tar" "${images[@]}"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$bundle/"
-cp docs/{arm64,security,deployment}.md "$bundle/docs/"
+cp docs/{containers,security,deployment,microphone}.md "$bundle/docs/"
 cp scripts/bootstrap.sh "$bundle/scripts/"
 cp deploy/start-bundle.sh "$bundle/start.sh"
+cp deploy/start-bundle.ps1 "$bundle/start.ps1"
 tar -C "$work" -cf - "$name" | gzip -1 > "$out/$name.tar.gz"
-(cd "$out" && sha256sum "$name.tar.gz" > SHA256SUMS && sha256sum --check SHA256SUMS)
+(cd "$out" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256" && sha256sum --check "$name.tar.gz.sha256")
 
 # Exercise the archive from a clean directory, without access to the checkout's
 # Dockerfiles. Only the explicitly staged files above may enter the release.
@@ -63,4 +64,4 @@ mkdir "$work/test"
 tar -xzf "$out/$name.tar.gz" -C "$work/test"
 smoke="$PWD/scripts/compose-smoke.sh"
 (cd "$work/test/$name" && bash "$smoke" --bundle)
-cat "$bundle/IMAGES.txt" "$out/SHA256SUMS"
+cat "$bundle/IMAGES.txt" "$out/$name.tar.gz.sha256"

@@ -41,7 +41,7 @@ jobs:
             browser: true
           - name: Android APK
             command: pnpm android:build
-          - name: Touch viewer
+          - name: Touch viewer and microphone
             command: pnpm test:touch
             browser: true
           - name: Peer browsers
@@ -57,7 +57,7 @@ jobs:
             command: pnpm p2-diff:oopif:ci
             browser: true
           - name: Containers
-            command: pnpm smoke:compose
+            command: CHECK_CONTAINER_MIC=1 pnpm smoke:compose
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -76,9 +76,24 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
-  arm64:
-    name: ARM64 host bundle
-    runs-on: ubuntu-24.04-arm
+  windows:
+    name: Windows launcher
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: ./scripts/test-windows-launcher.ps1
+
+  hosts:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    name: Host bundle (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -87,12 +102,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: bash scripts/package-containers.sh arm64
+      - run: bash scripts/package-containers.sh ${{ matrix.arch }}
 
   # Keep a single required status for branch protection while exposing each result.
   quality:
-    needs: [check, arm64]
+    needs: [check, hosts, windows]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - run: test "${{ needs.check.result }}" = success && test "${{ needs.arm64.result }}" = success
+      - run: test "${{ needs.check.result }}" = success && test "${{ needs.hosts.result }}" = success && test "${{ needs.windows.result }}" = success

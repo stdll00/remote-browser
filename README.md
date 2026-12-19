@@ -24,10 +24,19 @@ comparison. The left pane contains real, selectable text.
 
 ## Quick start
 
-**Apple silicon Mac or ARM64 Linux** · [Download the ARM64 host preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.2)
-and follow the [setup and verification steps](docs/arm64.md). The archive
-includes both images. Run `./start.sh` with Docker Desktop to host a separate
-Chromium session on your Mac. The gateway listens on localhost only.
+[Download the AMD64 and ARM64 host preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.3) · [Install and verify](docs/containers.md) · [Forward your microphone](docs/microphone.md)
+
+Run the host on a Windows PC, Mac or Linux machine. Pick **AMD64** for Intel
+or AMD and **ARM64** for Apple silicon. Each archive includes both Docker
+images. Start with `./start.sh` or `.\start.ps1` in PowerShell. Open
+<http://localhost:8080> with the generated password.
+
+**Use a voice app from another device.** Connect through a private HTTPS
+proxy or SSH tunnel. Open the app in the remote tab, choose **Share mic**,
+check the destination and grant permission. The site can now request your
+audio. Choose **Stop mic** to end sharing. The preview supports audio-only
+Web apps in the top-level tab. GPU acceleration and Muse compatibility are
+unverified.
 
 ### Build from source
 
