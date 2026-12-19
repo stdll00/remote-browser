@@ -718,3 +718,29 @@ body,
     display: none;
   }
 }
+
+.session-tools {
+  display: flex;
+  gap: 5px;
+}
+#connection-state #mic[aria-pressed="true"] {
+  background: #b91c1c;
+  color: white;
+  font-weight: 600;
+}
+#connection-state #mic:disabled {
+  opacity: 0.6;
+}
+#mic-error {
+  position: fixed;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: min(400px, 90vw);
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #881337;
+  box-shadow: 0 3px 16px #0f172a33;
+}

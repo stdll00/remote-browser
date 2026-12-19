@@ -23,6 +23,7 @@ import { agentBridgeChannel, callAgentBridge } from "./browser/bridge";
 import { launchBrowser, type BrowserHandle, type BrowserTargetInfo } from "./browser/launch";
 import { createNavigationController } from "./browser/nav";
 import { connectRemoteBrowser } from "./browser/remote";
+import { createMicrophoneRelay } from "./microphone";
 import { createDownloadManager, registerDownloadRoutes } from "./downloads";
 import { createUploadManager, registerUploadRoutes } from "./uploads";
 import { createViewportAgreement } from "./hub/viewport";
@@ -184,10 +185,34 @@ async function main(): Promise<void> {
   let viewport: ReturnType<typeof createViewportAgreement>;
   const roles = createRoleManager({
     onDriverChange(change) {
+      mic.removeViewer(change.from);
       if (change.viewport !== undefined) viewport.handle(change.to, change.viewport);
     },
   });
   const isDriver = (viewerId: string): boolean => roles.isDriver(viewerId);
+  const mic = createMicrophoneRelay({
+    isDriver,
+    destination(tab) {
+      if (tabs?.activeTabId !== tab) return;
+      const session = targets.get(tab)?.sessionId;
+      const url = targetInfo.get(tab)?.url;
+      if (!session || !url) return;
+      const document = agentBridgeChannel(browser, session)?.objectId;
+      if (document) return { session, document, url };
+    },
+    async deliver(session, message) {
+      const response = (await callAgentBridge(browser, session, "mic", [message], {
+        returnByValue: true,
+      })) as CdpEvaluateResult;
+      return !response.exceptionDetails && response.result?.value === true;
+    },
+    notify(viewer, message) {
+      viewersById.get(viewer)?.send(message, encodeMsg(message));
+    },
+  });
+  browser.onSessionEvent("Page.frameNavigated", (session, { frame }) => {
+    if (!frame.parentId) mic.removeSession(session);
+  });
   viewport = createViewportAgreement({
     send: browser.send,
     sessionFor: (tabId) => targets.get(tabId)?.sessionId,
@@ -246,6 +271,7 @@ async function main(): Promise<void> {
     onDisconnection(viewer) {
       const viewerId = viewerIds.get(viewer);
       if (viewerId === undefined) return;
+      mic.removeViewer(viewerId);
       rtc?.removeViewer(viewerId);
       viewport.removeViewer(viewerId);
       roles.disconnect(viewerId);
@@ -323,6 +349,7 @@ async function main(): Promise<void> {
   }
 
   async function handleAuthorizedUp(viewerId: string, msg: Up): Promise<void> {
+    if (msg.t === "mic") return mic.handle(viewerId, msg);
     if (msg.t === "rtc-sig") {
       await rtc?.handleViewer(viewerId, msg);
       return;
@@ -341,6 +368,7 @@ async function main(): Promise<void> {
       return;
     }
     if (msg.t === "nav") {
+      mic.stop();
       if (msg.action === "newtab" || msg.action === "close" || msg.action === "activate") {
         await tabs?.handle(msg);
       } else {
@@ -366,6 +394,7 @@ async function main(): Promise<void> {
   browser.onTargetInfoChanged((info) => targetInfo.set(info.targetId, info));
   browser.onDetached((target) => {
     if (targets.get(target.targetId)?.sessionId !== target.sessionId) return;
+    mic.removeSession(target.sessionId);
     targets.delete(target.targetId);
     targetInfo.delete(target.targetId);
   });
@@ -464,6 +493,7 @@ async function main(): Promise<void> {
     if (signal !== undefined) console.log(`gateway stopping on ${signal}`);
     uploads.close();
     downloads.close();
+    mic.stop();
     rtc?.dispose();
     rtc = undefined;
     tabs?.dispose();

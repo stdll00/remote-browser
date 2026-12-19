@@ -69,6 +69,7 @@ interface RoleSession {
 }
 
 const DRIVER_ONLY_TAGS: ReadonlySet<Up["t"]> = new Set([
+  "mic",
   "view",
   "view-ack",
   "ptr",

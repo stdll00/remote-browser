@@ -1,7 +1,7 @@
 /** Viewer shell layout. */
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentMsg, Down, eventWithTime, TabId } from "@mirror/protocol";
-import { EventType } from "@mirror/protocol";
+import { EventType, micOrigin } from "@mirror/protocol";
 import { createMirror, type Mirror } from "./mirror";
 import { attachMirrorInput } from "./input";
 import { EventPipeline } from "./pipeline";
@@ -23,6 +23,7 @@ import { HudLayer } from "./hud";
 import { createServerClock, DEFAULT_LIVE_BUFFER_MS } from "./clock";
 import { createResyncController, type ResyncTabState, RESYNC_WINDOW_MS } from "./resync";
 import { connectGateway, type GatewayConnectionState, type GatewaySocket } from "./ws";
+import { createViewerMicrophone, type MicrophoneStatus } from "./microphone";
 import { createFileUploadRelay } from "./uploads";
 import "@rrweb/replay/dist/style.css";
 import "./app.css";
@@ -71,6 +72,8 @@ async function replayFixture(path: string, mirror: Mirror): Promise<void> {
 }
 
 export function App() {
+  const micRef = useRef<ReturnType<typeof createViewerMicrophone> | null>(null);
+  const [micStatus, setMicStatus] = useState<MicrophoneStatus>({ stage: "off" });
   const hostRef = useRef<HTMLElement>(null);
   const socketRef = useRef<GatewaySocket | null>(null);
   const mirrorRef = useRef<Mirror | null>(null);
@@ -97,6 +100,8 @@ export function App() {
     const host = hostRef.current;
     if (host === null) return;
     let socket: GatewaySocket | null = null;
+    const mic = createViewerMicrophone((message) => socket?.send(message), setMicStatus);
+    micRef.current = mic;
     let viewerId: string | null = null;
     let driver = false;
     let sessionId: string | null = null;
@@ -200,6 +205,8 @@ export function App() {
     const onWindowResize = () => scheduleViewport();
     window.addEventListener("resize", onWindowResize);
     const cleanup = () => {
+      mic.dispose();
+      micRef.current = null;
       socket?.close();
       resizeObserver.disconnect();
       window.removeEventListener("resize", onWindowResize);
@@ -228,6 +235,8 @@ export function App() {
     socket = connectGateway(
       gatewayUrl(),
       (message: Down) => {
+        mic.handle(message);
+        if (message.t === "mic-state") return;
         if (message.t === "px" || (message.t === "mode" && message.mode === "px")) {
           ensurePxView().handle(message);
         } else if (message.t === "mode") {
@@ -246,7 +255,10 @@ export function App() {
           setDriverId(message.viewerId);
           const wasDriver = driver;
           driver = viewerId !== null && message.viewerId === viewerId;
-          if (!driver) uploads.clear();
+          if (!driver) {
+            mic.stop();
+            uploads.clear();
+          }
           // Presence rebroadcasts the current driver on every join. Only a real role transition
           // needs a fresh measurement; resending an unchanged view rebuilds the remote epoch.
           if (driver && !wasDriver) scheduleViewport(0);
@@ -298,7 +310,10 @@ export function App() {
         },
         onStateChange(state, reconnected) {
           setConnection(state);
-          if (state === "closed") mirror.connectionLost();
+          if (state === "closed") {
+            mic.stop();
+            mirror.connectionLost();
+          }
           if (state === "open" && reconnected) {
             // D7: the new viewer identity has no acknowledged viewport. Put `view` on the wire
             // before recovery or queued input; the gateway epoch gate drops input until the
@@ -318,6 +333,15 @@ export function App() {
     return cleanup;
   }, []);
 
+  const origin =
+    activeTab === null
+      ? null
+      : micOrigin(
+          chromeByTab[activeTab]?.url ?? tabs.find((tab) => tab.id === activeTab)?.url ?? "",
+        );
+  const sharing = micStatus.stage !== "off";
+  const canShare =
+    viewerId !== null && viewerId === driverId && connection === "open" && origin !== null;
   return (
     <div id="shell">
       <TabStrip
@@ -343,21 +367,52 @@ export function App() {
           driverId={driverId}
           send={(message) => socketRef.current?.send(message)}
         />
-        <button
-          type="button"
-          disabled={activeTab === null}
-          onClick={() => {
-            if (activeTab === null) return;
-            socketRef.current?.send({
-              t: "mode",
-              tab: activeTab,
-              mode: modeByTab[activeTab] === "px" ? "dom" : "px",
-            });
-          }}
-        >
-          {activeTab !== null && modeByTab[activeTab] === "px" ? "Use DOM view" : "Use pixel view"}
-        </button>
+        <div class="session-tools">
+          <button
+            id="mic"
+            type="button"
+            disabled={!sharing && !canShare}
+            aria-pressed={sharing}
+            title={
+              sharing
+                ? "Stop sharing your microphone"
+                : canShare
+                  ? "Share microphone with " + origin
+                  : "Driver only. Open a secure site first."
+            }
+            onClick={() => {
+              if (sharing) micRef.current?.stop();
+              else if (canShare && activeTab) void micRef.current?.toggle(activeTab, origin);
+            }}
+          >
+            {sharing ? (micStatus.stage === "pending" ? "Cancel mic" : "● Stop mic") : "Share mic"}
+          </button>
+          <button
+            type="button"
+            disabled={activeTab === null}
+            onClick={() => {
+              if (activeTab === null) return;
+              socketRef.current?.send({
+                t: "mode",
+                tab: activeTab,
+                mode: modeByTab[activeTab] === "px" ? "dom" : "px",
+              });
+            }}
+          >
+            {activeTab !== null && modeByTab[activeTab] === "px"
+              ? "Use DOM view"
+              : "Use pixel view"}
+          </button>
+        </div>
       </header>
+      {micStatus.error && (
+        <div id="mic-error" role="alert">
+          {micStatus.error}{" "}
+          <button type="button" onClick={() => setMicStatus({ stage: "off" })}>
+            Dismiss
+          </button>
+        </div>
+      )}
       <main id="mirror-host" ref={hostRef} />
       <HudLayer
         connection={connection}

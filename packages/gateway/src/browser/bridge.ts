@@ -4,7 +4,7 @@ import type { Protocol } from "puppeteer-core";
 
 import type { BrowserHandle } from "./launch";
 
-export type AgentBridgeMethod = "command" | "node" | "rtc";
+export type AgentBridgeMethod = "command" | "node" | "rtc" | "mic";
 
 export interface AgentBridgeChannel {
   readonly bindingName: string;
@@ -127,6 +127,14 @@ export function isolatedAgentBridgeSource(channel: AgentBridgeChannel): string {
             detail: stringify({ method: "node", args: [nodeId] }),
           }));
           return nodeResult;
+        },
+        mic(value) {
+          if (globalThis !== top || !isSecureContext ||
+              (value.action === "start" && location.origin !== value.origin)) return false;
+          // Only the document that accepted the virtual input acknowledges the event.
+          return !nativeDispatchEvent.call(document, new NativeCustomEvent(inboundEventName, {
+            cancelable: true, detail: stringify({ method: "mic", args: [value] }),
+          }));
         },
         rtc(value) {
           nativeDispatchEvent.call(document, new NativeCustomEvent(inboundEventName, {

@@ -24,6 +24,13 @@ describe("SEC-2 roles", () => {
     const forward = vi.fn();
 
     expect(await roles.routeUp("viewer", key, forward)).toBe("dropped");
+    expect(
+      await roles.routeUp(
+        "viewer",
+        { t: "mic", action: "start", tab: "t1", origin: "https://voice.example", stream: "a" },
+        forward,
+      ),
+    ).toBe("dropped");
     expect(forward).not.toHaveBeenCalled();
     expect(roles.role("viewer")).toBe("viewer");
   });

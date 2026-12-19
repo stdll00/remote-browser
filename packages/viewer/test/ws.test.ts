@@ -3,6 +3,7 @@ import { connectGateway } from "../src/ws";
 
 class FakeSocket {
   readyState = 0;
+  bufferedAmount = 0;
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onclose: (() => void) | null = null;
@@ -29,6 +30,25 @@ class FakeSocket {
 
 describe("connectGateway", () => {
   beforeEach(() => vi.useFakeTimers());
+
+  it("never queues microphone consent or audio when offline or congested", () => {
+    const socket = new FakeSocket();
+    const gateway = connectGateway("ws://example.test/ws", () => {}, {
+      socketFactory: () => socket,
+    });
+    const base = { t: "mic", tab: "T1", stream: "a" } as const;
+    const frame = { ...base, action: "audio", pcm: "audio" } as const;
+    gateway.send({ ...base, action: "start", origin: "https://voice.example" });
+    gateway.send(frame);
+    socket.open();
+    socket.bufferedAmount = 100000;
+    gateway.send(frame);
+    gateway.send({ ...base, action: "stop" });
+    expect(socket.sent.map(JSON.parse).filter((m) => m.t === "mic")).toEqual([
+      { ...base, action: "stop" },
+    ]);
+    gateway.close();
+  });
 
   it("queues typed messages until open and decodes Down messages", () => {
     const sockets: FakeSocket[] = [];

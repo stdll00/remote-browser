@@ -1,0 +1,80 @@
+import type { Page } from "playwright";
+import assert from "node:assert/strict";
+
+// This code runs on the host. Only the viewer process has a synthetic microphone.
+export const micFixture = `<!doctype html><title>Input test</title>
+<button id="listen">Listen</button><p id="result">Ready</p>
+<script>
+const result = document.querySelector('#result');
+const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+document.querySelector('#listen').onclick = async () => {
+  try {
+    result.textContent = "Opening";
+    const context = new AudioContext();
+    await context.resume();
+    result.textContent = "Capturing";
+    const stream = await capture({audio:true});
+    const track = stream.getAudioTracks()[0];
+    const analyser = context.createAnalyser();
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    result.textContent = 'Listening';
+    const poll = setInterval(() => {
+      if (track.readyState === 'ended') {
+        clearInterval(poll);
+        result.textContent = 'Stopped';
+        context.close();
+        return;
+      }
+      analyser.getFloatTimeDomainData(samples);
+      if (Math.max(...samples) > 0.01 && result.textContent !== 'Signal') result.textContent = 'Signal';
+    }, 50);
+  } catch (e) { result.textContent = e.name; }
+};
+</script>`;
+
+export async function testMicrophone(page: Page, app: string, count: () => number) {
+  const address = page.getByRole("textbox", { name: "Address" });
+  await address.fill(app + "/mic");
+  await address.press("Enter");
+  const frame = page.frameLocator("#mirror-host iframe");
+  await frame.locator("#listen").waitFor();
+  const button = page.locator("#mic");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button.tap();
+  assert.equal(count(), 0);
+  async function share() {
+    const prompt = page.waitForEvent("dialog");
+    const click = button.tap();
+    const dialog = await prompt;
+    assert(dialog.message().includes(app));
+    await dialog.accept();
+    await click;
+    await page.getByRole("button", { name: /Stop mic/ }).waitFor();
+  }
+  await share();
+  await frame.locator("#listen").tap();
+  try {
+    await frame.getByText("Signal", { exact: true }).waitFor({ timeout: 7000 });
+  } catch (error) {
+    console.error(
+      "Host status",
+      await frame.locator("#result").innerText(),
+      "Viewer",
+      await button.innerText(),
+      count(),
+    );
+    throw error;
+  }
+  await button.tap();
+  await frame.getByText("Stopped", { exact: true }).waitFor();
+  const packets = count();
+  assert(packets > 0);
+  await page.waitForTimeout(200);
+  assert.equal(count(), packets);
+  await share();
+  await page.getByRole("button", { name: "Reload" }).tap();
+  await page.getByRole("button", { name: "Share mic" }).waitFor();
+  await frame.getByText("Ready", { exact: true }).waitFor();
+  console.log("Remote microphone signal, consent, track stop and navigation cleanup confirmed");
+}
