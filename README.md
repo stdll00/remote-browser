@@ -5,6 +5,7 @@ your own browser.** Click or type in the local mirror and the real page responds
 The site's JavaScript, cookies and network session stay in remote Chromium.
 
 [Try the live comparison](#live-comparison) · [Run the full browser](#quick-start) ·
+[Android, Echo Show & WebRTC](docs/preview.md) ·
 [How it works](#how-it-works) · [Configuration](docs/configuration.md) ·
 [Deployment](docs/deployment.md) · [Security](docs/security.md)
 
@@ -48,6 +49,14 @@ Stop it with:
 ```sh
 docker compose down
 ```
+
+## Browser to browser
+
+[Download the Android APK or WebRTC playground](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.1).
+One browser can host the postcard while a second browser controls it over a
+WebRTC data channel. The static sample only shares that app. For full browsing
+on an Echo Show 8, open the HTTPS gateway in Silk. See the
+[setup and tested devices](docs/preview.md) before installing the preview.
 
 ## Live comparison
 

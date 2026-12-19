@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Remote Browser · WebRTC playground</title>
+    <meta name="referrer" content="no-referrer" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <a href="./"
+        ><svg
+          width="32"
+          height="32"
+          viewBox="0 0 36 36"
+          stroke="#bea3ff"
+          stroke-width="2.5"
+          fill="#111118"
+        >
+          <rect x="4" y="4" width="23" height="19" rx="4" />
+          <rect x="10" y="12" width="23" height="19" rx="4" />
+          <path d="M11 18h21" /></svg
+        >Remote Browser</a
+      >
+      <a href="https://github.com/stdll00/remote-browser">GitHub</a>
+    </header>
+    <main>
+      <section id="start">
+        <div class="intro">
+          <small>WebRTC playground</small>
+          <h1>One postcard.<br />Two browsers.</h1>
+          <p>
+            Run Postcard Studio here and control it from another browser. Exchange clicks, text and
+            page updates over a direct WebRTC data channel.
+          </p>
+          <button id="pair">Try in two tabs →</button>
+          <div class="choice">
+            <button id="host">Host a session</button><button id="join">Join a session</button>
+          </div>
+        </div>
+        <div class="preview"><iframe title="Postcard preview" src="postcard.html"></iframe></div>
+      </section>
+      <section id="session" hidden>
+        <div class="bar">
+          <h2 id="role"></h2>
+          <span id="status" role="status"></span><output id="rtt"></output
+          ><button id="stop">Disconnect</button>
+        </div>
+        <div id="setup" hidden>
+          <p id="step"></p>
+          <label id="outbox" hidden
+            >Your code<textarea id="output" readonly></textarea
+            ><button id="copy">Copy code</button></label
+          >
+          <label id="inbox"
+            >Other browser’s code<textarea
+              id="input"
+              maxlength="32000"
+              spellcheck="false"
+            ></textarea
+            ><button id="apply">Connect</button></label
+          >
+          <p>
+            Share codes privately with a trusted person. They can contain connection details such as
+            local network addresses. Try the same network first. There is no relay service.
+          </p>
+        </div>
+        <div id="stage"><iframe id="app" title="Postcard Studio"></iframe></div>
+        <p id="hint"></p>
+      </section>
+      <footer>
+        Only this postcard is shared. No screen capture, camera, microphone or access to other tabs.
+        The <a href="https://github.com/stdll00/remote-browser#quick-start">full browser</a> uses a
+        Chromium server.
+      </footer>
+    </main>
+    <script type="module" src="peer.js"></script>
+  </body>
+</html>
