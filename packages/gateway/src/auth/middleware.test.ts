@@ -100,3 +100,25 @@ it("binds joins and upgrades to the configured session and distinguishes missing
     await app.close();
   }
 });
+
+it("rate limits invite exchanges per IP without limiting other routes", async () => {
+  const app = Fastify();
+  createSessionGuard({ key: KEY, now: () => NOW }).registerJoinRoutes(app);
+  const join = (remoteAddress: string) =>
+    app.inject({
+      url: "/join",
+      method: "POST",
+      remoteAddress,
+      payload: { token: "invalid" },
+    });
+  try {
+    for (let i = 0; i < 30; i++) expect((await join("127.0.0.1")).statusCode).toBe(403);
+    const blocked = await join("127.0.0.1");
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.headers["retry-after"]).toBeDefined();
+    expect((await join("127.0.0.2")).statusCode).toBe(403);
+    expect((await app.inject({ url: "/join", remoteAddress: "127.0.0.1" })).statusCode).toBe(200);
+  } finally {
+    await app.close();
+  }
+});

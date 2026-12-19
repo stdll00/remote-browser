@@ -5,6 +5,7 @@
  * Consumers (assets P2-FETCH route, browser P3-DOWNLOADS-G route) take this as a fastify
  * preHandler dependency — they never implement auth themselves.
  */
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { IncomingMessage } from "node:http";
 import { type Invite, verifyInvite } from "./invite";
@@ -72,17 +73,21 @@ export function createSessionGuard(options: SessionGuardOptions): SessionGuard {
       app.get("/join", async (_request, reply) => {
         return reply.type("text/html; charset=utf-8").send(joinBridge(appPath));
       });
-      app.post<{ Body: JoinBody }>("/join", async (request, reply) => {
-        const token = request.body?.token;
-        const invite = typeof token === "string" ? verify(token) : null;
-        if (invite === null) return reply.code(403).send({ error: "Forbidden" });
+      // Keep the limiter scoped to the exchange. Asset bursts should not consume this budget.
+      app.register(async (exchange) => {
+        await exchange.register(rateLimit, { max: 30, timeWindow: "1 minute" });
+        exchange.post<{ Body: JoinBody }>("/join", { bodyLimit: 8192 }, async (request, reply) => {
+          const token = request.body?.token;
+          const invite = typeof token === "string" ? verify(token) : null;
+          if (invite === null) return reply.code(403).send({ error: "Forbidden" });
 
-        const maxAge = Math.max(0, invite.exp - now());
-        reply.header(
-          "set-cookie",
-          `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`,
-        );
-        return reply.code(204).send();
+          const maxAge = Math.max(0, invite.exp - now());
+          reply.header(
+            "set-cookie",
+            `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`,
+          );
+          return reply.code(204).send();
+        });
       });
     },
     session,

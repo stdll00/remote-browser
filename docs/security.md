@@ -96,6 +96,8 @@ content, or browser profiles in a report.
 
 ## Gateway boundaries
 
+- The invite exchange limits POST bodies to 8 KiB and accepts 30 attempts per minute per
+  source IP. Clients sharing a reverse proxy may share this budget.
 - The single-session gateway accepts invites for `dev`. A remembered device can receive
   a session when its cookie is missing. A rejected session cookie is never upgraded to driver.
   Clear stale site cookies and sign in again if the deployment changed its signing key.
