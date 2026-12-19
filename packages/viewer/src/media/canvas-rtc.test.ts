@@ -37,7 +37,7 @@ function snapshotEvent(id: number): eventWithTime {
   } as eventWithTime;
 }
 
-function setup() {
+function setup(videoCompositor?: VideoCompositor) {
   const sent: CanvasRtcMessage[] = [];
   const peerListeners = new Map<string, (error?: unknown) => void>();
   const peer = {
@@ -54,6 +54,7 @@ function setup() {
   const cleanupTrack = vi.fn();
   const renderTrack = vi.fn(() => cleanupTrack);
   const rtc = createCanvasRtc({
+    videoCompositor,
     send: (message) => sent.push(message),
     createPlugin(callbacks) {
       canvasFound = callbacks.canvasFound;
@@ -130,6 +131,37 @@ describe("canvas WebRTC upgrade lane", () => {
     await expect(compositor.apply(snapshotEvent(7))).resolves.toBe(true);
     expect(context.drawImage).toHaveBeenCalledWith(bitmap, 0, 0);
     h.rtc.dispose();
+  });
+
+  it("reports failed negotiation once, ignoring retired peers and late tracks after disposal", () => {
+    const compositor = {
+      onBuild: vi.fn(() => "rtc" as const),
+      startStream: vi.fn(),
+      showBlocked: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const h = setup(compositor);
+    const video = { nodeType: 1, nodeName: "VIDEO" } as unknown as HTMLVideoElement;
+    const plugin = h.rtc.replayPlugin as unknown as {
+      onBuild(node: Node, context: { id: number }): void;
+    };
+    plugin.onBuild(video, { id: 52 });
+    const offer = { type: "signal", signal: { type: "offer" } };
+    h.rtc.receive(offer);
+    const oldClose = h.peerListeners.get("close");
+    h.fakePlugin.peer = { ...h.fakePlugin.peer };
+    h.rtc.receive(offer);
+    oldClose?.();
+    expect(compositor.showBlocked).not.toHaveBeenCalled();
+    const error = new Error("ICE failed");
+    h.peerListeners.get("error")?.(error);
+    h.peerListeners.get("close")?.();
+    expect(compositor.showBlocked).toHaveBeenCalledExactlyOnceWith(52, error);
+    h.rtc.dispose();
+    const stop = vi.fn();
+    h.fakePlugin.startStream(video, { getTracks: () => [{ stop }] } as unknown as MediaStream);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(compositor.startStream).not.toHaveBeenCalled();
   });
 
   it("discovers an MSE video, requests it on the canvas RTC lane, and renders the full A/V stream", () => {

@@ -535,6 +535,7 @@ async function main(): Promise<void> {
   console.log(`rtc-media: starting production gateway on ${gatewayUrl}`);
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   let wireDebug: Record<string, unknown>[] = [];
+  let driverFrames: RtcFrame[] = [];
 
   try {
     await waitFor(
@@ -552,7 +553,7 @@ async function main(): Promise<void> {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await installViewerDiagnostics(context);
     const driver = await context.newPage();
-    const driverFrames = observeRtc(driver);
+    driverFrames = observeRtc(driver);
     wireDebug = observeUp(driver);
     await driver.goto(gatewayUrl, { waitUntil: "domcontentloaded" });
     const initial = await waitFor(
@@ -838,8 +839,15 @@ async function main(): Promise<void> {
       ),
     );
   } catch (error) {
+    // Report signaling progress without dumping SDP, ICE candidates or input text.
+    const signaling = (["up", "down"] as const).map((direction) => ({
+      direction,
+      sdp: hasSignal(driverFrames, direction, "sdp"),
+      candidate: hasSignal(driverFrames, direction, "candidate"),
+    }));
+    const recent = wireDebug.slice(-20).map(({ t }) => t);
     throw new Error(
-      `${errorText(error)}\n--- recent viewer Up ---\n${JSON.stringify(wireDebug.slice(-20), null, 2)}\n--- gateway tail ---\n${gateway.logs().slice(-20_000)}`,
+      `${errorText(error)}\nRTC signaling: ${JSON.stringify(signaling)}\nRecent viewer messages: ${recent.join(", ")}\n--- gateway tail ---\n${gateway.logs().slice(-20_000)}`,
     );
   } finally {
     await browser?.close().catch(() => undefined);
