@@ -103,6 +103,8 @@ export class Fanout {
   }
 
   publish(msg: Down): void {
+    // The hub retains the canonical join payload, even when no viewers are connected.
+    if (this.viewers.size === 0) return;
     if (msg.t !== "delta" || msg.data.length === 0) {
       if ("tab" in msg) this.flushTab(msg.tab);
       this.broadcastNow(msg);
@@ -148,7 +150,10 @@ export class Fanout {
   }
 
   private broadcastNow(msg: Down): void {
-    const serialized = encodeMsg(msg);
+    // Do not stringify large frames if every receiver will drop them. The first
+    // eligible viewer pays for serialization once, even with many healthy peers.
+    let encoded: string | undefined;
+    const serialize = () => (encoded ??= encodeMsg(msg));
     for (const viewer of this.viewers) {
       if (msg.t === "delta" && this.chaosDropRate > 0) {
         this.chaosConsidered += 1;
@@ -158,7 +163,7 @@ export class Fanout {
           continue;
         }
       }
-      viewer.send(msg, serialized);
+      viewer.send(msg, serialize);
     }
   }
 }

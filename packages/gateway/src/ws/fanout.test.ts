@@ -172,6 +172,47 @@ describe("P0-FANOUT", () => {
     fanout.close();
   });
 
+  it("does not schedule empty broadcasts and still replays the full tail on first join", () => {
+    const hub = readyHub();
+    const fanout = new Fanout();
+    const timers = vi.getTimerCount();
+    publishEvent(hub, fanout, 30);
+    publishEvent(hub, fanout, 31);
+    expect(vi.getTimerCount()).toBe(timers);
+    const socket = new MockSocket();
+    fanout.addViewer(new ViewerConn(socket, () => hub.joinPayload()));
+    expect(socket.take().at(-1)).toMatchObject({
+      t: "delta",
+      seq: 2,
+      data: [{ timestamp: 30 }, { timestamp: 31 }],
+    });
+    fanout.close();
+  });
+
+  it("encodes once for healthy recipients and never for a completely stalled audience", () => {
+    const fanout = new Fanout();
+    const sockets = [new MockSocket(), new MockSocket()];
+    for (const socket of sockets) fanout.addViewer(new ViewerConn(socket, () => []));
+    const read = vi.fn(() => "base64");
+    const frame: Down = {
+      t: "px",
+      tab: "t1",
+      w: 1,
+      h: 1,
+      get data() {
+        return read();
+      },
+    };
+    fanout.publish(frame);
+    expect(read).toHaveBeenCalledOnce();
+    expect(sockets[0]!.sent).toEqual(sockets[1]!.sent);
+    for (const socket of sockets) socket.bufferedAmount = STALL_BYTES + 1;
+    fanout.publish(frame);
+    expect(read).toHaveBeenCalledOnce();
+    for (const socket of sockets) expect(socket.sent).toHaveLength(1);
+    fanout.close();
+  });
+
   it("checks the strict backpressure boundaries before sending", () => {
     const socket = new MockSocket();
     const viewer = new ViewerConn(socket, () => [], { drainPollMs: 10 });
