@@ -151,6 +151,7 @@ export function createCanvasRtc(options: CanvasRtcOptions): CanvasRtc {
   const canvasIds = new WeakMap<object, number>();
   const videoIds = new WeakMap<object, number>();
   const live = new Map<number, LiveLane>();
+  const pendingVideos = new Set<number>();
   const renderedStreams = new WeakSet<object>();
   const observedPeers = new WeakSet<object>();
   const renderTrack = options.renderTrack ?? defaultRenderTrack;
@@ -209,7 +210,12 @@ export function createCanvasRtc(options: CanvasRtcOptions): CanvasRtc {
     const id = context.id;
     if (!Number.isSafeInteger(id) || id < 0) return;
     videoIds.set(target, id);
-    if (video.onBuild(target, id) === "rtc" && !disposed) options.send({ type: "video", id });
+    if (video.onBuild(target, id) === "rtc" && !disposed) {
+      pendingVideos.add(id);
+      options.send({ type: "video", id });
+    } else {
+      pendingVideos.delete(id);
+    }
   };
 
   const downgrade = (id: number, stream: MediaStream, error?: unknown) => {
@@ -221,6 +227,12 @@ export function createCanvasRtc(options: CanvasRtcOptions): CanvasRtc {
     options.onDowngrade?.(id, error);
   };
   const downgradeAll = (error?: unknown) => {
+    // A negotiation error may arrive before startStream. Direct videos and canvases
+    // use separate fallback paths, so only notify the outstanding video requests.
+    if (!disposed) {
+      for (const id of pendingVideos) video.showBlocked(id, error);
+    }
+    pendingVideos.clear();
     for (const [id, lane] of [...live]) downgrade(id, lane.stream, error);
   };
 
@@ -229,9 +241,14 @@ export function createCanvasRtc(options: CanvasRtcOptions): CanvasRtc {
   // video: retaining that exact node is what makes sampled snapshots a non-blank fallback.
   const originalStartStream = plugin.startStream.bind(plugin);
   plugin.startStream = (target: Element, stream: MediaStream) => {
+    if (disposed) {
+      stopStream(stream);
+      return;
+    }
     if (isVideo(target)) {
       const id = videoIds.get(target);
       if (id === undefined || renderedStreams.has(stream)) return;
+      pendingVideos.delete(id);
       renderedStreams.add(stream);
       const previous = live.get(id);
       if (previous !== undefined) {
@@ -282,8 +299,15 @@ export function createCanvasRtc(options: CanvasRtcOptions): CanvasRtc {
     const peer = plugin.peer;
     if (peer === null || peer === undefined || observedPeers.has(peer)) return;
     observedPeers.add(peer);
-    peer.on("error", (error: unknown) => downgradeAll(error));
-    peer.on("close", () => downgradeAll(new Error("canvas WebRTC peer closed")));
+    let failed = false;
+    const fail = (error: unknown) => {
+      // A replaced peer can close after its successor is already rendering.
+      if (failed || disposed || (plugin.peer && plugin.peer !== peer)) return;
+      failed = true;
+      downgradeAll(error);
+    };
+    peer.on("error", fail);
+    peer.on("close", () => fail(new Error("canvas WebRTC peer closed")));
   };
 
   return {
@@ -292,6 +316,7 @@ export function createCanvasRtc(options: CanvasRtcOptions): CanvasRtc {
       if (disposed) return false;
       const notice = parseVideoNotice(payload);
       if (notice !== null) {
+        if (notice.id !== undefined) pendingVideos.delete(notice.id);
         video.showBlocked(notice.id, undefined, notice.notice);
         return true;
       }
