@@ -5,6 +5,9 @@ for (const name of ["index.html", "style.css", "peer.js"])
   await copyFile("pages/" + name, dir + "/" + name);
 const postcard = await readFile("packages/gateway/demo/postcard.html", "utf8");
 await writeFile(dir + "/postcard.html", postcard);
-const mirror = postcard.replace(/<script>[\s\S]*?<\/script>/, "");
-if (mirror === postcard || /<script/i.test(mirror)) throw new Error("Expected a scriptless mirror");
-await writeFile(dir + "/mirror.html", mirror);
+// Compile the fixed shared template up to the boundary before the host logic.
+// The client also renders it inside an iframe without allow-scripts.
+const parts = postcard.split("<!-- Host logic -->");
+if (parts.length !== 2 || /<script/i.test(parts[0]))
+  throw new Error("Expected a scriptless template");
+await writeFile(dir + "/mirror.html", parts[0] + "</body></html>\n");
