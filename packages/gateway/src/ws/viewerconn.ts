@@ -55,8 +55,8 @@ export class ViewerConn {
     this.beforeResync = cb;
   }
 
-  /** Send a message already serialized once by the fan-out broadcaster. */
-  send(msg: Down, serialized: string): boolean {
+  /** Fanout can defer shared serialization until after the backpressure check. */
+  send(msg: Down, serialized: string | (() => string)): boolean {
     if (!this.isOpen()) return false;
     if (msg.t === "delta" && this.wasAlreadyReplayed(msg)) return false;
 
@@ -66,7 +66,7 @@ export class ViewerConn {
     }
     if (this.stalled && isDroppable(msg)) return false;
 
-    this.socket.send(serialized);
+    this.socket.send(typeof serialized === "string" ? serialized : serialized());
     this.advanceCursor(msg);
     return true;
   }

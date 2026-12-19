@@ -375,5 +375,6 @@ function assertPositiveLimit(name: string, value: number | undefined): void {
 }
 
 function utf8JsonBytes(value: Down): number {
-  return new TextEncoder().encode(encodeMsg(value)).byteLength;
+  // Count wire bytes without allocating a second copy of every encoded delta.
+  return Buffer.byteLength(encodeMsg(value), "utf8");
 }

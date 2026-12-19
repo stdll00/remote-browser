@@ -42,7 +42,8 @@
     "invite": "tsx scripts/invite.ts",
     "ci": "node scripts/check-rrweb-versions.mjs && pnpm run build && pnpm run typecheck && pnpm run test && pnpm run test:rtc-media && pnpm run test:p2-diff && pnpm run p2-diff:ci && pnpm run p2-diff:oopif:ci && pnpm run format:check",
     "dev": "pnpm -r --parallel --if-present run dev",
-    "test:unit": "pnpm --filter @mirror/agent build && pnpm -r exec vitest run"
+    "test:unit": "pnpm --filter @mirror/agent build && pnpm -r exec vitest run",
+    "bench:gateway": "tsx packages/gateway/src/ws/bench.ts"
   },
   "devDependencies": {
     "playwright": "^1.48.0",
