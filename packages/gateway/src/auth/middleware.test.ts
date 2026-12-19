@@ -79,3 +79,24 @@ describe("SEC-2 session middleware", () => {
     });
   });
 });
+
+it("binds joins and upgrades to the configured session and distinguishes missing cookies", async () => {
+  const app = Fastify();
+  const guard = createSessionGuard({ key: KEY, sessionId: "dev", now: () => NOW });
+  guard.registerJoinRoutes(app);
+  try {
+    const request = { headers: {} } as IncomingMessage;
+    expect(guard.hasSessionCookie(request)).toBe(false);
+    for (const sid of ["other", "dev"]) {
+      const token = mintInvite({ sid, role: "viewer", exp: NOW + 60 }, KEY);
+      request.headers.cookie = `${SESSION_COOKIE}=${token}`;
+      expect(guard.hasSessionCookie(request)).toBe(true);
+      expect(guard.authorizeUpgrade(request)).toBe(sid === "dev");
+      const joined = await app.inject({ method: "POST", url: "/join", payload: { token } });
+      expect(joined.statusCode).toBe(sid === "dev" ? 204 : 403);
+      if (sid !== "dev") expect(joined.headers["set-cookie"]).toBeUndefined();
+    }
+  } finally {
+    await app.close();
+  }
+});

@@ -14,6 +14,8 @@ export const SESSION_COOKIE = "__Host-mirror-session";
 export interface SessionGuardOptions {
   key: Buffer;
   cookieName?: string;
+  /** Restrict a single-session gateway to invites for its own session. */
+  sessionId?: string;
   /** Where the fragment bridge redirects after its cookie has been set. */
   appPath?: string;
   now?: () => number;
@@ -25,6 +27,7 @@ export interface SessionGuard {
   readonly authorizeUpgrade: (request: IncomingMessage) => boolean;
   registerJoinRoutes(app: FastifyInstance): void;
   session(request: IncomingMessage): Invite | null;
+  hasSessionCookie(request: IncomingMessage): boolean;
 }
 
 interface JoinBody {
@@ -42,9 +45,15 @@ export function createSessionGuard(options: SessionGuardOptions): SessionGuard {
     throw new TypeError("appPath must be an origin-relative path");
   }
 
+  const verify = (token: string): Invite | null => {
+    const invite = verifyInvite(token, options.key, now());
+    if (options.sessionId !== undefined && invite?.sid !== options.sessionId) return null;
+    return invite;
+  };
+
   const session = (request: IncomingMessage): Invite | null => {
     const token = readCookie(request.headers.cookie, cookieName);
-    return token === undefined ? null : verifyInvite(token, options.key, now());
+    return token === undefined ? null : verify(token);
   };
 
   const preHandler: preHandlerAsyncHookHandler = async (request, reply) => {
@@ -57,6 +66,7 @@ export function createSessionGuard(options: SessionGuardOptions): SessionGuard {
   return {
     cookieName,
     preHandler,
+    hasSessionCookie: (request) => readCookie(request.headers.cookie, cookieName) !== undefined,
     authorizeUpgrade: (request) => session(request) !== null,
     registerJoinRoutes(app) {
       app.get("/join", async (_request, reply) => {
@@ -64,7 +74,7 @@ export function createSessionGuard(options: SessionGuardOptions): SessionGuard {
       });
       app.post<{ Body: JoinBody }>("/join", async (request, reply) => {
         const token = request.body?.token;
-        const invite = typeof token === "string" ? verifyInvite(token, options.key, now()) : null;
+        const invite = typeof token === "string" ? verify(token) : null;
         if (invite === null) return reply.code(403).send({ error: "Forbidden" });
 
         const maxAge = Math.max(0, invite.exp - now());

@@ -4,7 +4,7 @@ import WebSocket from "ws";
 import { describe, expect, it } from "vitest";
 import { mintInvite } from "../auth/invite";
 import { createSessionGuard, SESSION_COOKIE } from "../auth/middleware";
-import { createWsServer } from "./server";
+import { createWsServer, matchesViewerOrigin } from "./server";
 
 describe("SEC-2 WebSocket upgrade auth", () => {
   it("rejects before upgrade without a valid session cookie and accepts one with it", async () => {
@@ -62,3 +62,21 @@ async function rejectionStatus(url: string): Promise<number | undefined> {
     client.once("error", reject);
   });
 }
+
+it("requires a browser origin matching the public authority including the port", () => {
+  const host = "Viewer.example:8443";
+  expect(matchesViewerOrigin({ host, origin: "https://viewer.example:8443" })).toBe(true);
+  expect(matchesViewerOrigin({ host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173" })).toBe(
+    true,
+  );
+  for (const origin of [
+    undefined,
+    "null",
+    "https://viewer.example",
+    "https://other.example:8443",
+    "https://viewer.example:8443/",
+    "file://viewer.example:8443",
+  ]) {
+    expect(matchesViewerOrigin({ host, origin })).toBe(false);
+  }
+});

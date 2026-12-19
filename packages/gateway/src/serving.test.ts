@@ -61,6 +61,15 @@ describe("gateway production serving", () => {
     await app.close();
   });
 
+  it("only binds the unauthenticated test harness to literal loopback addresses", () => {
+    const env = { MIRROR_E2E: "1" };
+    expect(gatewayHost(env)).toBe("127.0.0.1");
+    expect(gatewayHost({ ...env, GATEWAY_HOST: "::1" })).toBe("::1");
+    for (const host of ["0.0.0.0", "::", "gateway.example", ""]) {
+      expect(() => gatewayHost({ ...env, GATEWAY_HOST: host })).toThrow(/loopback|127.0.0.1/);
+    }
+  });
+
   it("uses GATEWAY_HOST when configured and keeps the loopback default", () => {
     expect(gatewayHost({})).toBe("127.0.0.1");
     expect(gatewayHost({ GATEWAY_HOST: "172.19.0.1" })).toBe("172.19.0.1");

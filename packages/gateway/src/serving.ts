@@ -7,7 +7,11 @@ export const VIEWER_DIST_ROOT =
   process.env.VIEWER_DIST_ROOT ?? fileURLToPath(new URL("../../viewer/dist", import.meta.url));
 
 export function gatewayHost(env: NodeJS.ProcessEnv = process.env): string {
-  return env.GATEWAY_HOST ?? "127.0.0.1";
+  const host = env.GATEWAY_HOST ?? "127.0.0.1";
+  if (env.MIRROR_E2E === "1" && host !== "127.0.0.1" && host !== "::1") {
+    throw new Error("MIRROR_E2E requires GATEWAY_HOST=127.0.0.1 or ::1");
+  }
+  return host;
 }
 
 export async function registerViewerStatic(

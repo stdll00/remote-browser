@@ -34,7 +34,7 @@ import { gatewayHost, registerViewerStatic } from "./serving";
 import { createTabLifecycle, type TabLifecycle } from "./session/tabs";
 import type { TargetRef } from "./types";
 import { createRoleManager } from "./ws/roles";
-import { createWsServer } from "./ws/server";
+import { createWsServer, matchesViewerOrigin } from "./ws/server";
 import type { ViewerConn } from "./ws/viewerconn";
 
 const SESSION_ID = "dev";
@@ -99,6 +99,7 @@ function bodyOf(value: unknown): E2eBody {
 }
 
 async function main(): Promise<void> {
+  const host = gatewayHost();
   const configuredProfile = process.env.CHROME_USER_DATA_DIR;
   const managedProfile = configuredProfile === undefined;
   const userDataDir =
@@ -142,7 +143,7 @@ async function main(): Promise<void> {
     // there is no second link to open (and no fragment to lose behind the gate redirect).
     cookiesOnSuccess: () => [driverSessionCookie()],
   });
-  const sessionGuard = createSessionGuard({ key: sessionKey });
+  const sessionGuard = createSessionGuard({ key: sessionKey, sessionId: SESSION_ID });
   const assetTokenKey = randomBytes(32);
   app.addHook("preHandler", async (request, reply) => {
     // MIRROR_E2E already exposes direct CDP-driving endpoints and is never a production mode.
@@ -154,8 +155,9 @@ async function main(): Promise<void> {
     if (reply.sent) return;
     // Devices enrolled before password-only login (or whose invite simply expired) still hold a
     // valid access cookie, so they never revisit /gate and never receive a session cookie —
-    // leaving the page loading forever as the WS upgrade is refused. Top it up in place.
-    if (accessGate.hasValidDevice(request.raw) && sessionGuard.session(request.raw) === null) {
+    // leaving the page loading forever as the WS upgrade is refused. Only fill a missing
+    // cookie. Never replace a rejected session token with a driver grant.
+    if (accessGate.hasValidDevice(request.raw) && !sessionGuard.hasSessionCookie(request.raw)) {
       reply.header("set-cookie", driverSessionCookie());
     }
   });
@@ -207,7 +209,8 @@ async function main(): Promise<void> {
     server: app.server,
     hubs: () => tabs?.hubs() ?? [],
     authorizeUpgrade: (request) =>
-      e2eMode || (accessGate.authorizeUpgrade(request) && sessionGuard.authorizeUpgrade(request)),
+      matchesViewerOrigin(request.headers) &&
+      (e2eMode || (accessGate.authorizeUpgrade(request) && sessionGuard.authorizeUpgrade(request))),
     simulatedRttMs: e2eMode ? envNonNegativeInt("MIRROR_E2E_WS_RTT_MS", 0) : 0,
     ...(e2eMode && process.env.P2_DIFF_CHAOS === "1"
       ? {
@@ -227,11 +230,7 @@ async function main(): Promise<void> {
       roles.connect({
         sessionId: SESSION_ID,
         inviteRole:
-          invite?.sid === SESSION_ID
-            ? invite.role
-            : connectedViewerIds.size === 0
-              ? "driver"
-              : "viewer",
+          invite?.role ?? (e2eMode && connectedViewerIds.size === 0 ? "driver" : "viewer"),
         viewerId,
         send: (message, serialized) => viewer.send(message, serialized),
       });
@@ -488,7 +487,6 @@ async function main(): Promise<void> {
 
   try {
     const port = envPort("GATEWAY_PORT", DEFAULT_PORT);
-    const host = gatewayHost();
     await app.listen({ host, port });
     console.log(`mirror gateway listening at http://${host}:${port}`);
   } catch (error) {

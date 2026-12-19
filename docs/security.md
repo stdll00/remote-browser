@@ -93,3 +93,14 @@ Compose deployment.
 
 Follow [SECURITY.md](../SECURITY.md). Do not include cookies, tokens, private URLs, captured page
 content, or browser profiles in a report.
+
+## Gateway boundaries
+
+- The single-session gateway accepts invites for `dev`. A remembered device can receive
+  a session when its cookie is missing. A rejected session cookie is never upgraded to driver.
+  Clear stale site cookies and sign in again if the deployment changed its signing key.
+- The viewer WebSocket requires an HTTP(S) Origin matching the Host header, including any
+  non-default port. Preserve the public Host at the TLS proxy. Each decoded incoming message
+  is limited to 8 MiB. Uploads use their separate HTTP limits.
+- `MIRROR_E2E=1` bypasses authentication and only permits a literal loopback bind
+  (`127.0.0.1` or `::1`). Never proxy or publish test endpoints.
