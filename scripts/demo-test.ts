@@ -219,6 +219,13 @@ async function main() {
   }
 }
 main().catch((error) => {
+  if (process.env.GITHUB_ACTIONS)
+    console.error(
+      "::error::" +
+        String(error.stack ?? error)
+          .slice(0, 900)
+          .replaceAll("\n", "%0A"),
+    );
   console.error(error);
   process.exitCode = 1;
 });

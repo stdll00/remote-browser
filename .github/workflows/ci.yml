@@ -39,6 +39,14 @@ jobs:
           - name: RTC media
             command: pnpm test:rtc-media
             browser: true
+          - name: Android APK
+            command: pnpm android:build
+          - name: Touch viewer
+            command: pnpm test:touch
+            browser: true
+          - name: Peer browsers
+            command: pnpm test:pages
+            browser: true
           - name: Live comparison
             command: pnpm test:demo
             browser: true

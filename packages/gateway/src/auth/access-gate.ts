@@ -238,12 +238,23 @@ function gatePage(error?: string): string {
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mirror access</title>
+<title>Remote Browser</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101116;color:#f6f7fc;font:16px system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;min-height:100dvh}
+main{width:min(90%,400px);padding:26px 0}
+h1{margin:0 0 24px;font-size:28px;letter-spacing:-.7px}
+label{color:#c3c4d0}
+input,button{display:block;font:inherit;border-radius:10px;width:100%;height:50px}
+input{margin:8px 0 18px;padding:0 12px;border:1px solid #626176;background:#222330;color:white}
+button{color:#1b1135;background:#bea5ff;border:0;font-weight:700;cursor:pointer}
+[role=alert]{color:#ffaba6}
+</style>
 <main>
-  <h1>Mirror access</h1>
+  <h1>Remote Browser</h1>
   ${errorMarkup}
   <form method="post" action="/gate">
-    <label>Password <input name="password" type="password" required autofocus autocomplete="current-password"></label>
+    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
     <button type="submit">Enter</button>
   </form>
 </main>
