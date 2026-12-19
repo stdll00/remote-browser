@@ -124,11 +124,23 @@ async function exercise(page: Page, url: string) {
   const frame = page.frameLocator("#mirror-host iframe");
   const synced = () => page.locator("#sync[data-match=true]").waitFor();
   await synced();
-  await page.waitForFunction(
-    () =>
-      document.querySelector<HTMLImageElement>("#reference")!.naturalWidth ===
-      document.querySelector("#mirror-host")!.clientWidth,
-  );
+  const sameSize = () =>
+    page.waitForFunction(() => {
+      const image = document.querySelector<HTMLImageElement>("#reference")!;
+      const mirror = document.querySelector("#mirror-host")!;
+      return (
+        image.naturalWidth === mirror.clientWidth && image.naturalHeight === mirror.clientHeight
+      );
+    });
+  await sameSize();
+  if (!record) {
+    await page.setViewportSize({ width: 1150, height: 780 });
+    await sameSize();
+    await synced();
+    await page.setViewportSize({ width: 1200, height: 810 });
+    await sameSize();
+    await synced();
+  }
   await page.waitForFunction(() => document.querySelector("#rtt")?.textContent !== "—");
   await comparePixels(page);
 

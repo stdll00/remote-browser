@@ -117,7 +117,7 @@ export async function startDemo(port = 0, previewHost?: string) {
             if (msg.dpr === 1 && msg.w <= 1600 && msg.h <= 1100) viewport.handle("demo", msg);
             break;
           case "view-ack":
-            viewport.handle("demo", msg);
+            if (viewport.handle("demo", msg)) await captureViewport(msg.epoch);
             break;
           case "resync-req":
             tabs?.hubFor(msg.tab)?.requestSnapshot("resync");
@@ -147,6 +147,20 @@ export async function startDemo(port = 0, previewHost?: string) {
     // The reference feed is entirely independent of the DOM replay pipeline.
     const clients = new Set<ServerResponse>();
     const latest = new Map<string, string>();
+    // A static page can stop producing screencast frames before the resize settles.
+    // Seed each acknowledged viewport with a fresh capture at the negotiated size.
+    let capturedEpoch = -1;
+    async function captureViewport(epoch: number) {
+      if (epoch <= capturedEpoch) return;
+      capturedEpoch = epoch;
+      const state = latest.get("state");
+      const frame = (await chrome.send(sid, "Page.captureScreenshot", {
+        format: "jpeg",
+        quality: 91,
+        fromSurface: true,
+      })) as { data: string };
+      if (capturedEpoch === epoch && latest.get("state") === state) publish("frame", frame.data);
+    }
     function publish(event: string, data: string) {
       const packet = "event: " + event + "\ndata: " + data + "\n\n";
       latest.set(event, packet);
