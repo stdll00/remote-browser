@@ -54,3 +54,15 @@ with `CHROME_PATH` set to a Chromium executable:
 - `pnpm p2-diff:ci` and `pnpm p2-diff:oopif:ci` for DOM and cross-site frame fidelity
 
 Run the two fidelity commands sequentially on a shared host. They acquire the same lock.
+
+## Gateway performance
+
+Run `pnpm bench:gateway` with the pinned Node version on an idle machine. Compare the median
+of at least three runs on the same host. Each scenario warms up six times and reports p50 and
+p95 milliseconds over 31 samples of 2,000 synthetic multilingual rrweb events. Batches flush
+every 20 events for a reproducible comparison across zero, one, eight and eight stalled viewers.
+
+The benchmark measures hub ingestion and fan-out to in-memory sockets. It checks retained events
+and send counts and reports the uncompressed UTF-8 payload size across all recipients. It excludes
+network latency, WebSocket compression, initial join traffic and browser rendering. Run the
+browser fidelity checks separately when changing the delivery path.
