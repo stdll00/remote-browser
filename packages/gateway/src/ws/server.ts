@@ -15,6 +15,23 @@ import type { TabHub } from "../hub/tabhub";
 import { ViewerConn, type ViewerConnOpts, type ViewerSocket } from "./viewerconn";
 
 export const DEFAULT_BATCH_MS = 30;
+// Viewer control messages include text and clipboard data. File transfers use HTTP.
+export const MAX_UP_BYTES = 8 * 1024 * 1024;
+
+/** The TLS terminator must preserve the public Host, including non-default ports. */
+export function matchesViewerOrigin({ origin, host }: IncomingMessage["headers"]): boolean {
+  if (!origin || !host) return false;
+  try {
+    const url = new URL(origin);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      url.origin === origin &&
+      url.host === host.toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+}
 
 export interface DeltaChaosOptions {
   /** Probability per (delta message, viewer). Production never supplies this option. */
@@ -179,11 +196,17 @@ export function createWsServer(opts: WsServerOpts): WsServer {
   }
   const oneWayDelayMs = simulatedRttMs / 2;
   const fanout = new Fanout(opts.batchMs, opts.deltaChaos);
-  const webSocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: true });
+  const webSocketServer = new WebSocketServer({
+    noServer: true,
+    perMessageDeflate: true,
+    maxPayload: MAX_UP_BYTES,
+  });
 
   const joinPayload = (): Down[] => [...opts.hubs()].flatMap((hub) => hub.joinPayload());
 
   webSocketServer.on("connection", (socket: WebSocket, request: IncomingMessage) => {
+    // ws already sends the protocol close code on a receiver error. Keep the failure local.
+    socket.on("error", () => socket.terminate());
     const viewerSocket: ViewerSocket =
       oneWayDelayMs === 0 ? socket : new DelayedViewerSocket(socket, oneWayDelayMs);
     const viewer = new ViewerConn(viewerSocket, joinPayload, opts.viewerConn);
@@ -235,7 +258,7 @@ export function createWsServer(opts: WsServerOpts): WsServer {
     socket: Duplex,
     head: Buffer,
   ): Promise<void> => {
-    const requestPath = new URL(request.url ?? "/", "http://gateway.invalid").pathname;
+    const requestPath = request.url?.split("?", 1)[0];
     if (requestPath !== path) {
       rejectUpgrade(socket, "404 Not Found");
       return;

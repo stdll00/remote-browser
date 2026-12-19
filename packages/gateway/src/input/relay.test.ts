@@ -231,7 +231,10 @@ describe("InputRelay", () => {
     ]);
   });
 
-  it("composes and clamps OOPIF rects while routing rect, value, and scroll to the child", async () => {
+  it.each([
+    { frame: undefined, x: 100.01, y: 60 },
+    { frame: { left: 4, top: 2, width: 42, height: 46, scaleX: 2, scaleY: 0.5 }, x: 104.01, y: 57 },
+  ])("composes and clamps OOPIF rects with frame metrics $frame", async ({ frame, x, y }) => {
     const commands: { targetId: string; command: AgentCmdInput }[] = [];
     const cdp: { sessionId: string; method: string; params?: Record<string, unknown> }[] = [];
     const agentLink: AgentLink = {
@@ -261,7 +264,7 @@ describe("InputRelay", () => {
             : {
                 reqId: commands.length,
                 ok: true,
-                data: { x: 100, y: 50, w: 50, h: 50, visible: true },
+                data: { x: 100, y: 50, w: 50, h: 50, visible: true, frame },
               };
         }
         return { reqId: commands.length, ok: true };
@@ -295,7 +298,7 @@ describe("InputRelay", () => {
     const mouse = cdp.find(({ method }) => method === "Input.dispatchMouseEvent");
     expect(mouse).toMatchObject({
       sessionId: "top-session",
-      params: { x: 100.01, y: 60, type: "mousePressed" },
+      params: { x, y, type: "mousePressed" },
     });
     expect(relay.rectFallbacksFor("tab-1")).toBe(0);
     expect(commands).toContainEqual({

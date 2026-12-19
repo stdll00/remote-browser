@@ -6,18 +6,18 @@ installed packages and production image.
 
 The MVP dependency review found the following major direct dependency families:
 
-| Component                                           | Declared license |
-| --------------------------------------------------- | ---------------- |
-| Fastify and `@fastify/static`                       | MIT              |
-| Preact and `@preact/preset-vite`                    | MIT              |
-| rrweb record/replay/types and canvas WebRTC plugins | MIT              |
-| Puppeteer Core                                      | Apache-2.0       |
-| Dockerode                                           | Apache-2.0       |
-| Undici                                              | MIT              |
-| ws                                                  | MIT              |
-| Vite, Vitest, and tsx                               | MIT              |
-| TypeScript and Playwright                           | Apache-2.0       |
-| esbuild and Prettier                                | MIT              |
+| Component                                            | Declared license |
+| ---------------------------------------------------- | ---------------- |
+| Fastify, `@fastify/static` and `@fastify/rate-limit` | MIT              |
+| Preact and `@preact/preset-vite`                     | MIT              |
+| rrweb record/replay/types and canvas WebRTC plugins  | MIT              |
+| Puppeteer Core                                       | Apache-2.0       |
+| Dockerode                                            | Apache-2.0       |
+| Undici                                               | MIT              |
+| ws                                                   | MIT              |
+| Vite, Vitest, and tsx                                | MIT              |
+| TypeScript and Playwright                            | Apache-2.0       |
+| esbuild and Prettier                                 | MIT              |
 
 The Chromium container installs Debian's `chromium` package and its transitive system libraries.
 Chromium is primarily BSD-licensed and incorporates third-party components under additional

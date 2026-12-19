@@ -1,4 +1,5 @@
 /** P3-PASSWORDS verification: the real agent wire stream never exposes a typed password. */
+import { loadFixture } from "./fixture.mjs";
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -67,11 +68,11 @@ try {
     window.__mirror_emit = (payload) => window.__mirror_chunks.push(payload);
   });
   await page.evaluateOnNewDocument(AGENT_BUNDLE);
-  await page.goto(
-    `data:text/html,${encodeURIComponent(`<!doctype html>
+  await loadFixture(
+    page,
+    `<!doctype html>
       <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password">`)}`,
-    { waitUntil: "load" },
+      <input id="password" type="password" autocomplete="current-password">`,
   );
   await page.waitForFunction(() => window.__mirror_chunks.join("").includes('"kind":"rrweb"'));
   await page.evaluate(() => {

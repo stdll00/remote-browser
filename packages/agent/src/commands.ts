@@ -250,6 +250,19 @@ export function createCommandHandler(
           const rect = node.getBoundingClientRect();
           const rootPosition = toRootViewport(rect.x, rect.y, node.ownerDocument);
           const style = getComputedStyle(node);
+          let frame;
+          if (isIframeElement(node) && node.offsetWidth > 0 && node.offsetHeight > 0) {
+            const scaleX = rect.width / node.offsetWidth;
+            const scaleY = rect.height / node.offsetHeight;
+            frame = {
+              left: node.clientLeft * scaleX,
+              top: node.clientTop * scaleY,
+              width: node.clientWidth * scaleX,
+              height: node.clientHeight * scaleY,
+              scaleX,
+              scaleY,
+            };
+          }
           const visible =
             rect.width > 0 &&
             rect.height > 0 &&
@@ -269,6 +282,7 @@ export function createCommandHandler(
               w: rect.width,
               h: rect.height,
               visible,
+              ...(frame ? { frame } : {}),
             },
           });
           return;

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,37 +14,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
+  check:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Production audit
+            command: pnpm audit:prod
+          - name: Formatting
+            command: pnpm format:check
+          - name: Build and types
+            command: pnpm check:rrweb && pnpm build && pnpm typecheck
+          - name: Unit tests
+            command: pnpm test:unit
+          - name: Agent acceptance
+            command: pnpm --filter @mirror/agent test:acceptance
+            browser: true
+          - name: Mirror harness
+            command: pnpm test:p2-diff
+            browser: true
+          - name: RTC media
+            command: pnpm test:rtc-media
+            browser: true
+          - name: DOM fidelity
+            command: pnpm p2-diff:ci
+            browser: true
+          - name: Cross-site frames
+            command: pnpm p2-diff:oopif:ci
+            browser: true
+          - name: Containers
+            command: pnpm smoke:compose
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: pnpm install --frozen-lockfile
-      - run: pnpm audit:prod
-      - run: pnpm run ci
+      - if: matrix.browser
+        run: |
+          google-chrome --version
+          pnpm build
+      - if: matrix.name == 'RTC media'
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg xvfb
+      - run: ${{ matrix.command }}
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
-  containers:
+  # Keep a single required status for branch protection while exposing each result.
+  quality:
+    needs: check
+    if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    needs: quality
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.9
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm smoke:compose
+      - run: test "${{ needs.check.result }}" = success

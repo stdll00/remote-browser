@@ -74,6 +74,15 @@ export interface RectResult {
   w: number;
   h: number;
   visible: boolean;
+  /** Inner viewport relative to an iframe border box, with painted CSS scale. */
+  frame?: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    scaleX: number;
+    scaleY: number;
+  };
 }
 
 /** `resolve` result for this document or one of its direct cross-origin child frames. */

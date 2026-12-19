@@ -1,4 +1,5 @@
 /** P2-CANVAS acceptance: the configured agent emits sampled bitmap events for animated canvas. */
+import { loadFixture } from "./fixture.mjs";
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -66,8 +67,9 @@ try {
     window.__mirror_emit = (payload) => window.__mirror_chunks.push(payload);
   });
   await page.evaluateOnNewDocument(createAgentBundle({ canvas: { fps: 6, quality: 0.42 } }));
-  await page.goto(
-    `data:text/html,${encodeURIComponent(`<!doctype html>
+  await loadFixture(
+    page,
+    `<!doctype html>
       <canvas id="chart" width="320" height="180"></canvas>
       <script>
         const canvas = document.querySelector('#chart');
@@ -82,8 +84,7 @@ try {
           requestAnimationFrame(draw);
         };
         requestAnimationFrame(draw);
-      </script>`)}`,
-    { waitUntil: "load" },
+      </script>`,
   );
 
   await page.waitForFunction(

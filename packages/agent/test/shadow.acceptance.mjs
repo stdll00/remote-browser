@@ -1,4 +1,5 @@
 /** P2-SHADOW acceptance: closed roots and constructed styles flow through the built IIFE. */
+import { loadFixture } from "./fixture.mjs";
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -74,8 +75,9 @@ try {
     window.__mirror_emit = (payload) => window.__mirror_chunks.push(payload);
   });
   await page.evaluateOnNewDocument(AGENT_BUNDLE);
-  await page.goto(
-    `data:text/html,${encodeURIComponent(`<!doctype html>
+  await loadFixture(
+    page,
+    `<!doctype html>
       <html><body>
       <div id="closed-host"></div>
       <div id="open-host"></div>
@@ -97,8 +99,7 @@ try {
         const openRoot = openHost.attachShadow({ mode: 'open' });
         if (openHost.shadowRoot !== openRoot) throw new Error('open shadow-root behavior changed');
       </script>
-      </body></html>`)}`,
-    { waitUntil: "load" },
+      </body></html>`,
   );
 
   await page.waitForFunction(() => {

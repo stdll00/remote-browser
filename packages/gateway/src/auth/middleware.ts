@@ -5,6 +5,7 @@
  * Consumers (assets P2-FETCH route, browser P3-DOWNLOADS-G route) take this as a fastify
  * preHandler dependency — they never implement auth themselves.
  */
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { IncomingMessage } from "node:http";
 import { type Invite, verifyInvite } from "./invite";
@@ -14,6 +15,8 @@ export const SESSION_COOKIE = "__Host-mirror-session";
 export interface SessionGuardOptions {
   key: Buffer;
   cookieName?: string;
+  /** Restrict a single-session gateway to invites for its own session. */
+  sessionId?: string;
   /** Where the fragment bridge redirects after its cookie has been set. */
   appPath?: string;
   now?: () => number;
@@ -25,6 +28,7 @@ export interface SessionGuard {
   readonly authorizeUpgrade: (request: IncomingMessage) => boolean;
   registerJoinRoutes(app: FastifyInstance): void;
   session(request: IncomingMessage): Invite | null;
+  hasSessionCookie(request: IncomingMessage): boolean;
 }
 
 interface JoinBody {
@@ -42,9 +46,15 @@ export function createSessionGuard(options: SessionGuardOptions): SessionGuard {
     throw new TypeError("appPath must be an origin-relative path");
   }
 
+  const verify = (token: string): Invite | null => {
+    const invite = verifyInvite(token, options.key, now());
+    if (options.sessionId !== undefined && invite?.sid !== options.sessionId) return null;
+    return invite;
+  };
+
   const session = (request: IncomingMessage): Invite | null => {
     const token = readCookie(request.headers.cookie, cookieName);
-    return token === undefined ? null : verifyInvite(token, options.key, now());
+    return token === undefined ? null : verify(token);
   };
 
   const preHandler: preHandlerAsyncHookHandler = async (request, reply) => {
@@ -57,22 +67,27 @@ export function createSessionGuard(options: SessionGuardOptions): SessionGuard {
   return {
     cookieName,
     preHandler,
+    hasSessionCookie: (request) => readCookie(request.headers.cookie, cookieName) !== undefined,
     authorizeUpgrade: (request) => session(request) !== null,
     registerJoinRoutes(app) {
       app.get("/join", async (_request, reply) => {
         return reply.type("text/html; charset=utf-8").send(joinBridge(appPath));
       });
-      app.post<{ Body: JoinBody }>("/join", async (request, reply) => {
-        const token = request.body?.token;
-        const invite = typeof token === "string" ? verifyInvite(token, options.key, now()) : null;
-        if (invite === null) return reply.code(403).send({ error: "Forbidden" });
+      // Keep the limiter scoped to the exchange. Asset bursts should not consume this budget.
+      app.register(async (exchange) => {
+        await exchange.register(rateLimit, { max: 30, timeWindow: "1 minute" });
+        exchange.post<{ Body: JoinBody }>("/join", { bodyLimit: 8192 }, async (request, reply) => {
+          const token = request.body?.token;
+          const invite = typeof token === "string" ? verify(token) : null;
+          if (invite === null) return reply.code(403).send({ error: "Forbidden" });
 
-        const maxAge = Math.max(0, invite.exp - now());
-        reply.header(
-          "set-cookie",
-          `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`,
-        );
-        return reply.code(204).send();
+          const maxAge = Math.max(0, invite.exp - now());
+          reply.header(
+            "set-cookie",
+            `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`,
+          );
+          return reply.code(204).send();
+        });
       });
     },
     session,

@@ -8,7 +8,15 @@ await build({
   target: "node22",
   outfile: "dist/main.mjs",
   sourcemap: false,
-  external: ["@fastify/static", "dockerode", "fastify", "puppeteer-core", "undici", "ws"],
+  external: [
+    "@fastify/rate-limit",
+    "@fastify/static",
+    "dockerode",
+    "fastify",
+    "puppeteer-core",
+    "undici",
+    "ws",
+  ],
   logLevel: "warning",
 });
 
