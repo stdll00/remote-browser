@@ -17,12 +17,6 @@
     "node": ">=22.23.1 <23",
     "pnpm": "9.15.9"
   },
-  "pnpm": {
-    "overrides": {
-      "brace-expansion": "5.0.8",
-      "find-my-way": "9.7.0"
-    }
-  },
   "scripts": {
     "build": "pnpm -r --if-present run build",
     "typecheck": "pnpm -r --if-present run typecheck",
