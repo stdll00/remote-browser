@@ -62,12 +62,14 @@ async function closeServer(server: Server): Promise<void> {
 test(
   "history back/forward across origins publishes fresh document snapshots",
   { timeout: 30_000 },
-  async () => {
+  async (t) => {
     const chromePath = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
     await access(chromePath);
     const profile = await mkdtemp(join(tmpdir(), "mirror-nav-bfcache-"));
+    t.after(() => rm(profile, { force: true, recursive: true }));
     const server = fixtureServer();
     const port = await listen(server);
+    t.after(() => closeServer(server));
     const browser = await launchBrowser({
       args: ["--disable-dev-shm-usage", "--no-proxy-server"],
       executablePath: chromePath,
@@ -163,8 +165,6 @@ test(
     } finally {
       lifecycle.dispose();
       await browser.close();
-      await closeServer(server);
-      await rm(profile, { force: true, recursive: true });
     }
   },
 );

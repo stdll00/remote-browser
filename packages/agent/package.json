@@ -10,7 +10,8 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests && node test/password.acceptance.mjs && node test/shadow.acceptance.mjs && node test/trusted-types.acceptance.mjs && node test/canvas.acceptance.mjs"
+    "test": "vitest run && pnpm test:acceptance",
+    "test:acceptance": "node test/password.acceptance.mjs && node test/shadow.acceptance.mjs && node test/trusted-types.acceptance.mjs && node test/canvas.acceptance.mjs"
   },
   "dependencies": {
     "@mirror/protocol": "workspace:*",

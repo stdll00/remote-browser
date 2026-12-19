@@ -130,9 +130,7 @@ export function isTransientInfraFailure(error: unknown): boolean {
   if (process.env.P2_DIFF_FAULT) return false;
   const detail = errorText(error);
   return [
-    /timed out/i,
-    /timeout \d+ms exceeded/i,
-    /prerequisite failed/i,
+    /timed out waiting for (?:gateway health|gateway page target|Vite viewer|fixture Chromium DevTools endpoint|the full-stack harness lock)\b/i,
     /recorder not ready; retry snapshot/i,
     /please take full snapshot after start recording/i,
     /mirror document disappeared/i,

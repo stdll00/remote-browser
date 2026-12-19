@@ -41,3 +41,16 @@ tradeoff. Keep unrelated refactors separate. By submitting a contribution, you a
 licensed under Apache License 2.0.
 
 For vulnerabilities, follow [SECURITY.md](SECURITY.md) instead of opening a detailed public issue.
+
+## Running individual CI checks
+
+GitHub Actions runs the checks independently. The `quality` job requires the full matrix to pass.
+Use `pnpm test:unit` for the four Vitest suites. After `pnpm build`, run the browser checks
+with `CHROME_PATH` set to a Chromium executable:
+
+- `pnpm --filter @mirror/agent test:acceptance` for the recorder
+- `pnpm test:p2-diff` for the mirror harness
+- `pnpm test:rtc-media` for media (requires FFmpeg and a display or Xvfb)
+- `pnpm p2-diff:ci` and `pnpm p2-diff:oopif:ci` for DOM and cross-site frame fidelity
+
+Run the two fidelity commands sequentially on a shared host. They acquire the same lock.

@@ -1,8 +1,8 @@
 /** A Trusted-Types script-URL policy must not prevent the DOM recorder from starting. */
+import { loadFixture } from "./fixture.mjs";
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
-import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,20 +54,6 @@ function decodeChunks(chunks) {
   return messages;
 }
 
-const server = createServer((_request, response) => {
-  response.setHeader("Content-Type", "text/html; charset=utf-8");
-  response.setHeader("Content-Security-Policy", "require-trusted-types-for 'script'");
-  response.end(`<!doctype html>
-    <title>Trusted Types recorder fixture</title>
-    <main><h1>Trusted Types DOM remains mirrorable</h1><canvas width="32" height="32"></canvas></main>`);
-});
-await new Promise((resolveListen, rejectListen) => {
-  server.once("error", rejectListen);
-  server.listen(0, "127.0.0.1", resolveListen);
-});
-const address = server.address();
-assert(address && typeof address !== "string");
-
 const browser = await puppeteer.launch({
   executablePath: await executablePath(),
   headless: true,
@@ -83,7 +69,13 @@ try {
     window.__mirror_emit = (payload) => window.__mirror_chunks.push(payload);
   });
   await page.evaluateOnNewDocument(AGENT_BUNDLE);
-  await page.goto(`http://127.0.0.1:${address.port}/`, { waitUntil: "load" });
+  await loadFixture(
+    page,
+    `<!doctype html>
+    <title>Trusted Types recorder fixture</title>
+    <main><h1>Trusted Types DOM remains mirrorable</h1><canvas width="32" height="32"></canvas></main>`,
+    { "Content-Security-Policy": "require-trusted-types-for 'script'" },
+  );
   await page.waitForFunction(
     () =>
       window.__mirror_chunks.some(
@@ -105,7 +97,4 @@ try {
   console.log("P0-AGENT Trusted Types acceptance: DOM FullSnapshot emitted without a Worker error");
 } finally {
   await browser.close();
-  await new Promise((resolveClose, rejectClose) =>
-    server.close((error) => (error ? rejectClose(error) : resolveClose())),
-  );
 }
