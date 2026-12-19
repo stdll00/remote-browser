@@ -2,6 +2,9 @@
 
 ## Supported path
 
+For Apple silicon or ARM64 Linux, see the [prebuilt host archive](arm64.md).
+The commands below describe the source checkout on Linux.
+
 The primary path is Docker Engine plus Docker Compose v2 on a modern Linux distribution. The host
 needs enough memory for headful Chromium; 2 GiB free memory is a practical minimum for one light
 session, and complex sites may require substantially more.

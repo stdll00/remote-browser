@@ -76,10 +76,23 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
+  arm64:
+    name: ARM64 host bundle
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: bash scripts/package-containers.sh arm64
+
   # Keep a single required status for branch protection while exposing each result.
   quality:
-    needs: check
+    needs: [check, arm64]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - run: test "${{ needs.check.result }}" = success
+      - run: test "${{ needs.check.result }}" = success && test "${{ needs.arm64.result }}" = success

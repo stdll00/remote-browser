@@ -1,6 +1,6 @@
 {
   "name": "remote-browser",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "description": "Run Chromium remotely and rebuild its pages as a scriptless interactive mirror",
   "private": true,
   "license": "Apache-2.0",
@@ -52,6 +52,7 @@
     "pages:build": "node scripts/pages.mjs",
     "test:pages": "pnpm pages:build && tsx scripts/pages-test.ts",
     "test:touch": "tsx scripts/touch-smoke.ts",
+    "package:arm64": "bash scripts/package-containers.sh arm64",
     "package:preview": "bash scripts/package-preview.sh"
   },
   "devDependencies": {

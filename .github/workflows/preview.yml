@@ -2,6 +2,15 @@ name: Package preview
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Preview assets to attach
+        type: choice
+        required: true
+        default: clients
+        options:
+          - clients
+          - arm64
 
 permissions:
   contents: read
@@ -13,8 +22,8 @@ concurrency:
 jobs:
   package:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    runs-on: ${{ inputs.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,12 +32,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: pnpm package:preview && mkdir staging && cp -r scripts/out/preview-* staging/
+      - if: inputs.target == 'clients'
+        run: pnpm package:preview
+      - if: inputs.target == 'arm64'
+        run: pnpm package:arm64
+      - run: mkdir staging && cp -r scripts/out/preview-* staging/
       - uses: actions/upload-artifact@v4
         with:
           name: preview
           path: staging/
           if-no-files-found: error
+          compression-level: 0
           retention-days: 3
 
   attach:
@@ -44,6 +58,7 @@ jobs:
       - name: Attach to the matching empty prerelease draft
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           cd preview-*
@@ -54,12 +69,16 @@ jobs:
             ".[] | select(.tag_name==\"$tag\" and .draft and .prerelease and .target_commitish==\"$GITHUB_SHA\" and (.assets|length)==0) | .id")
           test -n "$draft"
           sha256sum --check SHA256SUMS
-          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
-            "remote-browser-$version.apk" "postcard-webrtc-$version.zip" SHA256SUMS
+          if [[ "$TARGET" == arm64 ]]; then
+            files=("remote-browser-$version-linux-arm64.tar.gz")
+          else
+            files=("remote-browser-$version.apk" "postcard-webrtc-$version.zip")
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${files[@]}" SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
 
   check-pages:
-    if: github.repository == 'stdll00/remote-browser' && github.ref == 'refs/heads/main'
+    if: inputs.target == 'clients' && github.repository == 'stdll00/remote-browser' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
