@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Postcard Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #fffdf9;
+        color: #2a253b;
+        font:
+          15px Arial,
+          sans-serif;
+        display: grid;
+        grid-template-rows: auto 1fr auto auto;
+        height: 100vh;
+        padding: 0 4% 4%;
+        gap: 14px;
+      }
+      header,
+      nav,
+      footer,
+      button,
+      h1 {
+        display: flex;
+        align-items: center;
+      }
+      header {
+        justify-content: space-between;
+        padding-top: 16px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: -0.7px;
+        gap: 8px;
+      }
+      h1 svg {
+        width: 28px;
+      }
+      button,
+      input {
+        background: transparent;
+        color: inherit;
+        font:
+          600 14px Arial,
+          sans-serif;
+        border: 1px solid #dcd9e2;
+        border-radius: 9px;
+        height: 40px;
+        min-width: 0;
+      }
+      button {
+        cursor: pointer;
+        gap: 7px;
+        justify-content: center;
+        padding: 0 14px;
+        white-space: nowrap;
+      }
+      button:hover {
+        border-color: #7560d4;
+      }
+      button svg {
+        width: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        pointer-events: none;
+      }
+      #night {
+        border: 0;
+        background: #f0edf7;
+        color: #534078;
+        height: 34px;
+      }
+      main {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        isolation: isolate;
+        color: white;
+        background: #e4806c;
+      }
+      #scene {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        z-index: -1;
+      }
+      #scene * {
+        stroke-linejoin: round;
+      }
+      body {
+        --sky: #ff947c;
+        --glow: #ffe5a5;
+        --sun: #fff6c9;
+        --peak: #98629d;
+        --shadow: #543e88;
+        --far: #ca7188;
+        --near: #563979;
+        --water: #ee8593;
+        --ink: #19173f;
+        --paper: #ffecd8;
+      }
+      body[data-place="Capri"] {
+        --sky: #4fbcd5;
+        --glow: #ffe7ae;
+        --peak: #328895;
+        --shadow: #195579;
+        --far: #69afb4;
+        --near: #177a89;
+        --water: #37cdc7;
+        --ink: #092f51;
+      }
+      body[data-place="Sahara"] {
+        --sky: #ffad65;
+        --glow: #ffe794;
+        --peak: #f98844;
+        --shadow: #c64433;
+        --far: #e46743;
+        --near: #a33539;
+        --ink: #4c1d37;
+      }
+      body[data-night="true"] {
+        --sky: #1f1c64;
+        --glow: #cd82cc;
+        --sun: #fffbdc;
+        --peak: #5e55ae;
+        --shadow: #302577;
+        --far: #9965bc;
+        --near: #343485;
+        --water: #8064c7;
+        --ink: #0c113b;
+        --paper: #bebcf3;
+      }
+      #stars,
+      #moon,
+      .day,
+      #stampArt,
+      .scene {
+        display: none;
+      }
+      [data-night="true"] :is(#stars, #moon, .day),
+      [data-stamp="true"] #stampArt,
+      [data-place="Mount Fuji"] #fuji,
+      [data-place="Capri"] #coast,
+      [data-place="Sahara"] #dunes {
+        display: block;
+      }
+      [data-night="true"] :is(#sun, .night) {
+        display: none;
+      }
+      article {
+        position: absolute;
+        bottom: 9%;
+        left: 5%;
+        right: 5%;
+        text-shadow: 0 1px 10px #1a103e88;
+      }
+      small {
+        font-weight: bold;
+        font-size: 11px;
+        letter-spacing: 3px;
+      }
+      h2 {
+        margin: 3px 0 0;
+        font:
+          bold clamp(36px, 9vw, 60px)/1 Georgia,
+          serif;
+        letter-spacing: -1.4px;
+      }
+      p {
+        margin: 6px 0 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 16px;
+      }
+      p:empty {
+        display: none;
+      }
+      #stampArt {
+        position: absolute;
+        right: 5%;
+        top: 10%;
+        width: 15%;
+        transform: rotate(10deg);
+      }
+      nav,
+      footer {
+        gap: 10px;
+      }
+      nav button {
+        flex: 1;
+      }
+      button[aria-pressed="true"] {
+        color: #643ece;
+        border-color: #8b64ed;
+        background: #f0eaff;
+      }
+      input {
+        flex: 1;
+        padding: 0 13px;
+        font-weight: 400;
+        color: #31284d;
+      }
+      input:focus {
+        outline: 2px solid #734de4;
+      }
+      #stamp {
+        background: #6945d8;
+        color: white;
+        border: none;
+        min-width: 128px;
+      }
+      ::selection {
+        color: #1c1434;
+        background: #ffed7a;
+        text-shadow: none;
+      }
+      @media (max-width: 460px) {
+        button {
+          font-size: 12px;
+          padding: 0 5px;
+          gap: 4px;
+        }
+        nav svg {
+          display: none;
+        }
+        h1 {
+          font-size: 17px;
+        }
+        nav,
+        footer {
+          gap: 5px;
+        }
+        #stamp {
+          min-width: 99px;
+        }
+        input {
+          font-size: 12px;
+          padding: 0 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <svg viewBox="0 0 30 30">
+          <path fill="#7447e8" d="M1 12 29 2 20 29 12 19 9 25 8 16Z" />
+          <path fill="#fff" d="M8 16 25 6 12 19 9 23Z" /></svg
+        >Postcard Studio
+      </h1>
+      <button id="night">
+        <svg viewBox="0 0 24 24">
+          <path class="night" d="M21 14a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z" />
+          <g class="day">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1m0-14-1 1M6 18l-1 1" />
+          </g></svg
+        ><span>Night</span>
+      </button>
+    </header>
+    <main>
+      <svg id="scene" viewBox="0 0 560 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="var(--sky)" />
+            <stop offset="1" stop-color="var(--glow)" />
+          </linearGradient>
+          <linearGradient id="lake" x2="0" y2="1">
+            <stop stop-color="var(--water)" />
+            <stop offset="1" stop-color="var(--near)" />
+          </linearGradient>
+          <linearGradient id="shade" x2="0" y2="1">
+            <stop stop-color="var(--ink)" stop-opacity="0" />
+            <stop offset="1" stop-color="var(--ink)" />
+          </linearGradient>
+          <path id="pine" d="M0 0-9 29-4 27-14 48-7 45-19 68H19L8 45 14 48 4 27 9 29Z" />
+        </defs>
+        <path fill="url(#sky)" d="M0 0H560V198H0Z" />
+        <path fill="url(#lake)" d="M0 190H560V300H0Z" />
+        <g fill="var(--sun)">
+          <circle id="sun" cx="175" cy="100" r="48" />
+          <path id="moon" d="M182 58a43 43 0 1 0 36 55 39 39 0 0 1-36-55" />
+          <path
+            id="stars"
+            d="M59 49h4v4h-4zm208 11h3v3h-3zm152 39h3v3h-3zM128 97h3v3h-3zm251-59h4v4h-4zM95 66h2v2h-2zm128-23h3v3h-3zm248 7h3v3h-3zm-166 4 2-8 2 8 7 2-7 2-2 8-2-8-7-2zM83 99l2-7 2 7 7 2-7 2-2 7-2-7-7-2z"
+          />
+          <path
+            opacity=".52"
+            d="M-20 90h104l24 4H-20zM20 110h158l-51 4H20zm361-25 30-4h145v4zm-55 16h132l-62 4zM206 77h75l-22 3z"
+          />
+        </g>
+        <path
+          fill="var(--far)"
+          d="M0 148 54 134 97 158 153 142 212 162 335 140 389 159 476 125 515 138 560 121V192H0Z"
+        />
+        <g class="scene" id="fuji">
+          <path
+            fill="var(--peak)"
+            d="M94 185 204 146 260 113 302 72 333 72 374 113 432 148 526 185Z"
+          />
+          <path
+            fill="var(--shadow)"
+            d="M219 185 286 131 265 161 315 77 333 72 374 113 432 148 526 185Z"
+          />
+          <path fill="var(--peak)" d="M329 85 395 160 370 143 384 173Z" />
+          <path
+            fill="var(--paper)"
+            d="M253 117 272 102 302 72 333 72 374 113 391 124 352 112 364 132 329 100 335 119 318 103 296 134 306 103 280 125 285 109Z"
+          />
+          <path
+            fill="var(--near)"
+            d="M0 130 66 155 111 158 173 175 267 184H0ZM560 126 506 145 477 164 438 165 391 180 345 184H560Z"
+          />
+          <path
+            fill="var(--ink)"
+            opacity=".8"
+            d="M0 147 75 171 101 172 162 192H0Zm560-3-51 16-37 17-56 15h144Z"
+          />
+          <g fill="var(--ink)">
+            <path d="M0 189 66 202 130 237 246 270 326 300H0Zm560 1-47 20-28 27-67 19-37 44h179Z" />
+            <use href="#pine" transform="translate(12 91) scale(2)" />
+            <use href="#pine" x="48" y="146" />
+            <use href="#pine" x="72" y="167" />
+            <use href="#pine" transform="translate(553 91) scale(2)" />
+            <use href="#pine" transform="translate(510 125) scale(1.6)" />
+            <use href="#pine" x="472" y="178" />
+            <use href="#pine" x="453" y="197" />
+            <use href="#pine" x="423" y="220" />
+            <path d="M339 217h53l-8 7h-38zm20-2 9-6 12 6z" />
+          </g>
+        </g>
+        <g class="scene" id="coast">
+          <path
+            fill="var(--peak)"
+            d="M0 62 65 104 80 125 139 141 172 172 217 194H0Zm252 131 26-20 18-58 14-15 16 26 9 42 28 25Z"
+          />
+          <path
+            fill="var(--shadow)"
+            d="M0 83 53 133 65 155 156 197H0Zm310 17 16 26 9 42 28 25h-47Z"
+          />
+          <path
+            fill="var(--peak)"
+            d="M376 197 404 110 445 78 477 88 519 137 539 195H475Q445 112 425 197Z"
+          />
+          <path fill="var(--shadow)" d="M445 78 477 88 519 137 539 195H475L466 139Z" />
+          <path fill="#fff7e7" d="M370 213h-47l47-73zm5-58v58h27Z" />
+          <path
+            fill="var(--ink)"
+            d="M315 218h93l-17 10h-64zM0 172 36 190 58 224 159 245 212 300H0Zm560-23-44 53-32 47-38 18-46 33h160Z"
+          />
+        </g>
+        <path
+          fill="var(--paper)"
+          opacity=".6"
+          d="M143 196h87l-43 3zm90 12h74l-53 3zm-51 11h63l-47 3zm197 12h70l-37 3zm-124 6h90l-54 4z"
+        />
+        <g class="scene" id="dunes">
+          <path fill="var(--peak)" d="M0 125Q82 100 245 165L420 99 560 155V300H0Z" />
+          <path fill="var(--shadow)" d="M420 99Q371 160 208 180L560 251V155Z" />
+          <path fill="var(--near)" d="M0 135Q171 158 316 231L560 157V300H0Z" />
+          <path fill="var(--peak)" d="M0 256Q224 220 385 157Q452 198 560 198V300H0Z" />
+          <path fill="var(--shadow)" d="M385 157Q343 189 300 201L560 264V198Q452 198 385 157Z" />
+          <path
+            fill="var(--ink)"
+            d="M0 162Q105 189 237 248L560 219V300H0ZM432 249Q428 201 451 139L457 139Q439 198 450 249ZM451 139Q387 126 393 165Q417 141 451 139Q387 110 377 144Q399 129 451 139Q437 97 406 102L451 139Q469 84 511 112L451 139Q510 107 527 159L451 139Q513 140 495 184Z"
+          />
+        </g>
+        <path fill="url(#shade)" d="M0 153H560V300H0Z" />
+      </svg>
+      <article>
+        <small>JAPAN</small>
+        <h2>Mount Fuji</h2>
+        <p></p>
+      </article>
+      <svg id="stampArt" viewBox="0 0 78 90">
+        <path
+          fill="#fffcdf"
+          stroke="#fffcdf"
+          stroke-width="7"
+          stroke-dasharray="5 3"
+          d="M4 4H74V86H4Z"
+        />
+        <path fill="#fc614f" d="M9 9H69V81H9Z" />
+        <path fill="#fff5cc" d="M39 64C-16 30 29 17 39 35 49 17 94 30 39 64Z" />
+      </svg>
+    </main>
+    <nav>
+      <button id="japan">
+        <svg viewBox="0 0 24 24"><path d="M2 20 9 6l4 7 3-5 6 12Zm4-8h6" /></svg>Mount Fuji
+      </button>
+      <button id="italy">
+        <svg viewBox="0 0 24 24"><path d="M2 16h20l-4 5H6Zm10-3H4l8-11Zm3 0V6l5 7Z" /></svg>Capri
+      </button>
+      <button id="morocco">
+        <svg viewBox="0 0 24 24">
+          <path d="M2 20Q9 5 22 20ZM12 20l-3-6" />
+          <circle cx="16" cy="7" r="3" /></svg
+        >Sahara
+      </button>
+    </nav>
+    <footer>
+      <input maxlength="36" aria-label="Message" placeholder="Write a message…" /><button
+        id="stamp"
+      >
+        <svg viewBox="0 0 24 24">
+          <path d="M4 17v-3h4q3-2 1-6a4 4 0 1 1 6 0q-2 4 1 6h4v3Zm0 4h16" /></svg
+        ><span>Add stamp</span>
+      </button>
+    </footer>
+    </body></html>
