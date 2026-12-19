@@ -104,4 +104,8 @@ done
 [[ ${browser_health:-} == healthy ]]
 [[ ${gateway_health:-} == healthy ]]
 
+if [[ ${CHECK_CONTAINER_MIC:-} == 1 ]]; then
+  pnpm exec tsx scripts/compose-mic.ts "$browser_id" "$(docker inspect --format '{{.Config.Image}}' "$gateway_id")"
+fi
+
 printf 'Compose smoke passed on loopback port %s (project %s).\n' "$smoke_port" "$project"

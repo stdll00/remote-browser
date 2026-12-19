@@ -15,6 +15,7 @@ export type GatewayConnectionState = "connecting" | "open" | "closed";
 
 interface WebSocketLike {
   readonly readyState: number;
+  readonly bufferedAmount?: number;
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
   onclose: (() => void) | null;
@@ -130,6 +131,13 @@ export function connectGateway(
 
   return {
     send(msg) {
+      // Voice data and consent must never survive reconnect or build a delayed audio queue.
+      if (
+        msg.t === "mic" &&
+        (socket?.readyState !== OPEN ||
+          (msg.action === "audio" && (socket.bufferedAmount ?? 0) > 16384))
+      )
+        return;
       if (socket?.readyState === OPEN) socket.send(encodeMsg(msg));
       else pending.push(msg);
     },

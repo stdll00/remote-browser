@@ -25,7 +25,19 @@ export const SECURITY_HEADERS = {
 } as const;
 
 export function registerSecurityHeaders(app: FastifyInstance): void {
-  app.addHook("onSend", async (_request, reply, payload) => {
+  app.addHook("onSend", async (request, reply, payload) => {
+    // Only the viewer shell may request capture. Keep the gate, assets and downloads denied.
+    if (
+      /^\/(?:index\.html)?(?:\?|$)/.test(request.url) &&
+      reply.statusCode === 200 &&
+      String(reply.getHeader("content-type")).startsWith("text/html") &&
+      !reply.hasHeader("permissions-policy")
+    ) {
+      reply.header(
+        "permissions-policy",
+        SECURITY_HEADERS["permissions-policy"].replace("microphone=()", "microphone=(self)"),
+      );
+    }
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
       if (reply.getHeader(name) === undefined) reply.header(name, value);
     }

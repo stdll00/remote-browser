@@ -57,6 +57,7 @@ export type SnapshotReason = "nav" | "viewport" | "trim" | "resync";
 
 /** Gateway -> viewer. */
 export type Down =
+  | { t: "mic-state"; stream: string; state: "live" | "stopped" | "unavailable" }
   | {
       t: "hello";
       viewerId: string;
@@ -115,8 +116,29 @@ export type Down =
   | { t: "clip"; text: string }
   | { t: "presence"; viewers: PresenceEntry[] };
 
+/** Mono PCM16LE in 40 ms packets. Audio is live only, never part of replay. */
+export const MIC_SAMPLE_RATE = 24000;
+export const MIC_FRAME_SAMPLES = 960;
+export function micOrigin(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.protocol === "https:" ||
+      (parsed.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname))
+    )
+      return parsed.origin;
+  } catch {
+    /* No committed tab URL yet. */
+  }
+  return null;
+}
+export type MicMessage = { t: "mic"; tab: TabId; stream: string } & (
+  { action: "start"; origin: string } | { action: "audio"; pcm: string } | { action: "stop" }
+);
+
 /** Viewer -> gateway. */
 export type Up =
+  | MicMessage
   /** Application-level RTT probe echoed immediately by the gateway. */
   | { t: "ping"; id: number; sentTs: number }
   /** Driver viewport in CSS px + DPR -> Emulation.setDeviceMetricsOverride (D7). */
@@ -179,6 +201,7 @@ export type Up =
   | { t: "clip"; text: string };
 
 const DOWN_TAGS: ReadonlySet<string> = new Set([
+  "mic-state",
   "hello",
   "pong",
   "tabs",
@@ -197,6 +220,7 @@ const DOWN_TAGS: ReadonlySet<string> = new Set([
 ]);
 
 const UP_TAGS: ReadonlySet<string> = new Set([
+  "mic",
   "ping",
   "view",
   "view-ack",

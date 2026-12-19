@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
+import { micFixture, testMicrophone } from "./mic-smoke";
 import { chromium } from "playwright";
 
 async function bind(server: Server) {
@@ -18,8 +19,10 @@ async function bind(server: Server) {
 
 async function main() {
   const html = await readFile("packages/gateway/demo/postcard.html");
-  const fixture = createServer((_, reply) =>
-    reply.writeHead(200, { "Content-Type": "text/html" }).end(html),
+  const fixture = createServer((request, reply) =>
+    reply
+      .writeHead(200, { "Content-Type": "text/html" })
+      .end(request.url === "/mic" ? micFixture : html),
   );
   const app = "http://127.0.0.1:" + (await bind(fixture));
   const reservation = createServer();
@@ -44,7 +47,10 @@ async function main() {
       if (gateway.exitCode !== null) throw new Error("Gateway stopped");
       await wait(250);
     }
-    const browser = await chromium.launch({ executablePath });
+    const browser = await chromium.launch({
+      executablePath,
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    });
     try {
       const page = await browser.newPage({
         viewport: { width: 1280, height: 800 },
@@ -53,9 +59,11 @@ async function main() {
       });
       page.setDefaultTimeout(15000);
       let acknowledged = false;
+      let audioPackets = 0;
       page.on("websocket", (ws) =>
         ws.on("framesent", ({ payload }) => {
           const message = JSON.parse(String(payload));
+          if (message.t === "mic" && message.action === "audio") audioPackets++;
           if (message.t === "view") acknowledged = false;
           if (message.t === "view-ack") acknowledged = true;
         }),
@@ -114,6 +122,7 @@ async function main() {
         await frame.locator("#" + place + '[aria-pressed="true"]').waitFor();
         console.log("Touch input confirmed at " + width + "×" + height);
       }
+      await testMicrophone(page, app, () => audioPackets);
     } finally {
       await browser.close();
     }

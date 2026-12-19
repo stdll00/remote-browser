@@ -4,6 +4,12 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.3] - 2026-12-19
+
+- Ship AMD64 and ARM64 Docker hosts together, with per-archive checksums and a Windows PowerShell launcher.
+- Forward the driver's microphone to an approved Web app in the active remote tab. Stop on navigation, disconnect or driver handoff.
+- Test the native archives, Windows credential handling and synthetic microphone input through the real gateway and Chromium.
+
 ## [0.2.0-alpha.2] - 2026-12-19
 
 - Added a prebuilt Linux ARM64 host archive for Apple silicon and ARM64 Linux with a loopback-only launcher and SHA-256 checksum.
@@ -24,7 +30,8 @@ Notable changes to Remote Browser are recorded here.
 - Loopback-first Docker Compose deployment with generated credentials and an ephemeral profile.
 - Reproducible full-browser fidelity, OOPIF, media, security, and container acceptance gates.
 
-[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.2...HEAD
+[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.3...HEAD
+[0.2.0-alpha.3]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.3
 [0.2.0-alpha.2]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.2
 [0.2.0-alpha.1]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.1
 [0.1.0]: https://github.com/mystxcal/remote-browser/releases/tag/v0.1.0

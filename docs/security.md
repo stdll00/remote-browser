@@ -41,6 +41,16 @@ pixel-only RBI, where the viewer receives pixels and input coordinates. A browse
 markup/style/font processing, a containment bug, or an application bug could affect the viewer.
 Use pixel-only technology when adversarial content-to-viewer isolation is the primary goal.
 
+### Microphone sharing
+
+The viewer HTML can request microphone access for its own origin. The login page,
+assets and downloads retain the deny policy. Capture starts after a driver gesture,
+destination confirmation and browser permission. A stream is bound to one connection,
+tab, origin and document. The authenticated gateway relays audio to the active
+document in Chromium. Other viewers do not receive the microphone packets. The host,
+TLS proxy and destination can access the audio. A hostile page can store or transmit it.
+See [the microphone guide](microphone.md) for stop conditions and limitations.
+
 ### Docker control is host control
 
 Anyone who can control the Docker daemon can inspect environment secrets, profile volumes,

@@ -12,6 +12,7 @@ import {
 import { CMD_FN_NAME, EventType, MIRROR_NODE_FN_NAME } from "@mirror/protocol";
 import { createEmitter, type BindingFn, type RuntimeBindingHandle } from "./emit";
 import { installClosedShadowShim } from "./shadow";
+import { installMicrophone } from "./microphone";
 import {
   AGENT_CONFIG_KEY,
   DEFAULT_AGENT_CONFIG,
@@ -39,6 +40,7 @@ interface MainWorldBridge {
     command(value: unknown): void;
     node(nodeId: number): Node | null;
     rtc(value: unknown): boolean;
+    mic(value: unknown): boolean;
   }): void;
 }
 
@@ -89,6 +91,10 @@ function createMainWorldBridge(config: AgentBridgeConfig): MainWorldBridge {
         if (!Array.isArray(args)) return;
         if (method === "command") {
           handlers.command(args[0]);
+          return;
+        }
+        if (method === "mic") {
+          if (handlers.mic(args[0])) event.preventDefault();
           return;
         }
         if (method === "rtc") {
@@ -170,6 +176,7 @@ function createMainWorldBridge(config: AgentBridgeConfig): MainWorldBridge {
       },
       node: mirrorNode,
       rtc: canvasRtc.receiveSignal,
+      mic: isTop ? installMicrophone() : () => false,
     });
   }
 
