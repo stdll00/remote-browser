@@ -39,6 +39,9 @@ jobs:
           - name: RTC media
             command: pnpm test:rtc-media
             browser: true
+          - name: Live comparison
+            command: pnpm test:demo
+            browser: true
           - name: DOM fidelity
             command: pnpm p2-diff:ci
             browser: true

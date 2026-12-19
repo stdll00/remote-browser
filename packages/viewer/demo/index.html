@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Remote Browser · Live comparison</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg class="mark" viewBox="0 0 36 36" aria-hidden="true">
+          <rect x="4" y="4" width="23" height="19" rx="4" />
+          <rect x="10" y="12" width="23" height="19" rx="4" />
+          <path d="M11 18h21" />
+        </svg>
+        <h1>Remote Browser</h1>
+        <span class="sub">Live comparison</span>
+        <span id="sync" role="status">Connecting</span>
+        <button id="run" disabled>
+          <svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z" fill="currentColor" /></svg>Run test
+        </button>
+      </header>
+      <div class="panes">
+        <section>
+          <h2>
+            <svg viewBox="0 0 24 24"><path d="m4 3 6 18 3-8 8-3zM13 13l7 7" /></svg>Local mirror
+            <span>Interactive DOM</span>
+          </h2>
+          <div class="screen" id="mirror-host"></div>
+        </section>
+        <section>
+          <h2>
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="16" rx="3" />
+              <path d="M2 9h20M6 6.5h.5m3 0h.5" /></svg
+            >Remote Chromium <span>Live capture</span>
+          </h2>
+          <img class="screen" id="reference" alt="Live view of the same tab in Chromium" />
+        </section>
+      </div>
+      <section class="metrics">
+        <div><label for="latency">Click → mirror</label><output id="latency">—</output> ms</div>
+        <div><label for="rtt">Socket RTT</label><output id="rtt">—</output> ms</div>
+        <div id="delay">
+          <span>Added mirror delay</span>
+          <div role="group" aria-label="Extra delay on mirror updates">
+            <button aria-pressed="true" data-ms="0">0 ms</button>
+            <button aria-pressed="false" data-ms="150">150 ms</button>
+            <button aria-pressed="false" data-ms="400">400 ms</button>
+            <button aria-pressed="false" data-ms="800">800 ms</button>
+          </div>
+        </div>
+        <div>
+          <label for="result">Interaction test</label
+          ><output id="result" aria-live="polite">Ready</output>
+        </div>
+        <button
+          id="export"
+          aria-label="Download measurements as JSON"
+          title="Download measurements as JSON"
+          disabled
+        >
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5m-14 6v4h18v-4" /></svg>
+        </button>
+      </section>
+      <footer>
+        Try the left pane. Select text, type a message or change the scenery. Run the test to
+        compare five actions.
+      </footer>
+    </main>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>

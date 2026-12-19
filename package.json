@@ -40,10 +40,14 @@
     "check:host": "bash scripts/check-host.sh",
     "bootstrap": "bash scripts/bootstrap.sh",
     "invite": "tsx scripts/invite.ts",
-    "ci": "node scripts/check-rrweb-versions.mjs && pnpm run build && pnpm run typecheck && pnpm run test && pnpm run test:rtc-media && pnpm run test:p2-diff && pnpm run p2-diff:ci && pnpm run p2-diff:oopif:ci && pnpm run format:check",
+    "ci": "node scripts/check-rrweb-versions.mjs && pnpm run build && pnpm run typecheck && pnpm run test && pnpm run test:rtc-media && pnpm run test:demo && pnpm run test:p2-diff && pnpm run p2-diff:ci && pnpm run p2-diff:oopif:ci && pnpm run format:check",
     "dev": "pnpm -r --parallel --if-present run dev",
     "test:unit": "pnpm --filter @mirror/agent build && pnpm -r exec vitest run",
-    "bench:gateway": "tsx packages/gateway/src/ws/bench.ts"
+    "bench:gateway": "tsx packages/gateway/src/ws/bench.ts",
+    "demo:build": "pnpm --filter @mirror/agent build && pnpm --filter @mirror/viewer exec vite build demo --outDir ../../../scripts/out/demo --emptyOutDir",
+    "demo": "pnpm demo:build && tsx packages/gateway/demo/start.ts",
+    "test:demo": "pnpm demo:build && tsx scripts/demo-test.ts",
+    "demo:record": "pnpm demo:build && tsx scripts/demo-test.ts --record"
   },
   "devDependencies": {
     "playwright": "^1.48.0",

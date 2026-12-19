@@ -1,20 +1,19 @@
-<p align="center">
-  <img src="assets/remote-browser.svg" alt="Remote Browser — the page stays on the server, the text stays text" width="100%">
-</p>
+# Remote Browser
 
-Remote Browser runs a web page on your server and rebuilds it as a scriptless,
-interactive page in your browser.
+**Run a page in Chromium on your server. Select, copy and search its text in
+your own browser.** Click or type in the local mirror and the real page responds.
+The site's JavaScript, cookies and network session stay in remote Chromium.
 
-Text stays sharp, selectable, copyable, and locally findable. Visited-page
-JavaScript, cookies, and network sessions stay inside the remote Chromium. When
-a page cannot be faithfully rebuilt, media lanes and a whole-tab pixel mode
-cover the difficult parts.
+[Try the live comparison](#live-comparison) · [Run the full browser](#quick-start) ·
+[How it works](#how-it-works) · [Configuration](docs/configuration.md) ·
+[Deployment](docs/deployment.md) · [Security](docs/security.md)
 
-[Quick start](#quick-start) ·
-[How it works](#how-it-works) ·
-[Configuration](docs/configuration.md) ·
-[Deployment](docs/deployment.md) ·
-[Security](docs/security.md)
+![Recording of the interactive DOM mirror on the left and the same Chromium tab on the right. Select Mount Fuji, type a postcard, add a stamp, switch to night and run five checks.](assets/live-comparison.gif)
+
+**Watch the night switch.** This recording adds 800 ms to the mirror updates
+for that click, so you can see Chromium change first. The delay is then set
+back to zero for the five-step test. The right pane is a live capture for
+comparison. The left pane contains real, selectable text.
 
 > [!IMPORTANT]
 > This is an early build for a small set of trusted viewers. Its scriptless DOM
@@ -27,7 +26,7 @@ cover the difficult parts.
 You need Docker Engine and Docker Compose v2 on a modern Linux host.
 
 ```sh
-git clone https://github.com/mystxcal/remote-browser.git
+git clone https://github.com/stdll00/remote-browser.git
 cd remote-browser
 ./scripts/bootstrap.sh
 ```
@@ -49,6 +48,34 @@ Stop it with:
 ```sh
 docker compose down
 ```
+
+## Live comparison
+
+From this checkout, use Node 22.23.1, pnpm 9.15.9 and Chrome or Chromium.
+Set `CHROME_PATH` if your executable is outside `/usr/bin/google-chrome`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm demo
+```
+
+Open <http://127.0.0.1:4173> in one tab. The demo runs a fixed postcard app
+in a temporary Chromium profile. It uses the gateway's input relay and the
+viewer's DOM replay. Use the [full browser](#quick-start) for other sites.
+
+- **Try it.** Select the headline, type a message, then switch destinations.
+  Add a delay to incoming DOM changes to see the two views diverge and catch up.
+- **Measure it.** _Click → mirror_ times an isolated button release through the
+  matching mirrored DOM change, including any added delay. _Socket RTT_ times
+  a WebSocket ping and reply. Neither measures the video feed. Timing depends
+  on your machine and connection.
+- **Check it.** _Run test_ compares five actions against the expected postcard
+  and the source tab's state. Download the button timings and results as JSON
+  without the message text.
+
+`pnpm test:demo` drives the split view with Playwright and compares screenshots
+of the two panes in CI. `pnpm demo:record` repeats the checks and records the
+GIF above using FFmpeg. Both commands launch their own demo server.
 
 ## Compared with
 
