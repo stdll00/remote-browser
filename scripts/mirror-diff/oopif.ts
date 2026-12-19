@@ -392,6 +392,9 @@ async function runAssertion(
       detail,
       durationMs: performance.now() - started,
     });
+    if (process.env.GITHUB_ACTIONS === "true") {
+      console.error(`::error title=Cross-site frame assertion::${id} failed (${failureKind})`);
+    }
     console.error(`P2-DIFF OOPIF ${id}: FAIL — ${detail}`);
     return false;
   }
@@ -608,6 +611,17 @@ export async function runOopifDiff(realChromePath: string): Promise<OopifRunResu
     await page.goto(viewerUrl, { waitUntil: "domcontentloaded", timeout: START_TIMEOUT_MS });
     await page.waitForSelector('#connection-state[data-state="open"]', {
       timeout: START_TIMEOUT_MS,
+    });
+
+    // A new navigation can supersede the initial viewport snapshot. Finish the
+    // driver's geometry handshake before requesting another document epoch.
+    const initial = await currentTab(gatewayUrl);
+    await waitFor("driver viewport acknowledgement", ACTION_TIMEOUT_MS, async () => {
+      const state = await jsonRequest<{ inputReady: boolean }>(
+        gatewayUrl,
+        `/__e2e/input-stats?tab=${encodeURIComponent(initial.tab)}`,
+      );
+      return state.inputReady ? true : undefined;
     });
 
     const urlbar = page.locator('#urlbar input[aria-label="Address"]');

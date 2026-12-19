@@ -200,3 +200,43 @@ describe("mirror node helper", () => {
     expect(helper(999)).toBeNull();
   });
 });
+
+it("reports the painted iframe viewport separately from its border box", () => {
+  vi.stubGlobal("Node", { ELEMENT_NODE: 1 });
+  vi.stubGlobal("getComputedStyle", () => ({ display: "block", visibility: "visible" }));
+  vi.stubGlobal("innerWidth", 800);
+  vi.stubGlobal("innerHeight", 600);
+  const frame = Object.assign(iframeNode(), {
+    ownerDocument: { defaultView: { frameElement: null } },
+    getBoundingClientRect: () => ({
+      x: 20,
+      y: 40,
+      left: 20,
+      top: 40,
+      right: 220,
+      bottom: 90,
+      width: 200,
+      height: 50,
+    }),
+    clientLeft: 3,
+    clientTop: 4,
+    clientWidth: 94,
+    clientHeight: 92,
+    offsetWidth: 100,
+    offsetHeight: 100,
+  });
+  const { handler, messages } = harness(new Map([[12, frame]]), null);
+  handler({ cmd: "rect", nodeId: 12, reqId: 1 });
+  expect(messages).toMatchObject([
+    {
+      ok: true,
+      data: {
+        x: 20,
+        y: 40,
+        w: 200,
+        h: 50,
+        frame: { left: 6, top: 2, width: 188, height: 46, scaleX: 2, scaleY: 0.5 },
+      },
+    },
+  ]);
+});

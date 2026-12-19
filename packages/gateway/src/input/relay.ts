@@ -296,6 +296,8 @@ function composeRemoteRect(
 
   let x = childRect.x;
   let y = childRect.y;
+  let w = childRect.w;
+  let h = childRect.h;
   let iframeClip: Bounds | undefined;
   let visible = childRect.visible && childRect.w > 0 && childRect.h > 0;
 
@@ -303,13 +305,30 @@ function composeRemoteRect(
   // node and the accumulated clipping region through every iframe element.
   for (let index = iframeRects.length - 1; index >= 0; index -= 1) {
     const iframeRect = iframeRects[index]!;
-    x += iframeRect.x;
-    y += iframeRect.y;
+    const frame = iframeRect.frame;
+    const scaleX = frame?.scaleX ?? 1;
+    const scaleY = frame?.scaleY ?? 1;
+    const left = iframeRect.x + (frame?.left ?? 0);
+    const top = iframeRect.y + (frame?.top ?? 0);
+    x = left + x * scaleX;
+    y = top + y * scaleY;
+    w *= scaleX;
+    h *= scaleY;
     if (iframeClip !== undefined) {
-      iframeClip = translateBounds(iframeClip, iframeRect.x, iframeRect.y);
+      iframeClip = {
+        left: left + iframeClip.left * scaleX,
+        right: left + iframeClip.right * scaleX,
+        top: top + iframeClip.top * scaleY,
+        bottom: top + iframeClip.bottom * scaleY,
+      };
     }
 
-    const iframeBounds = boundsForRect(iframeRect);
+    const iframeBounds = boundsForRect({
+      x: left,
+      y: top,
+      w: frame?.width ?? iframeRect.w,
+      h: frame?.height ?? iframeRect.h,
+    });
     if (iframeBounds === undefined) {
       throw new Error("OOPIF iframe has an empty dispatch rect");
     }
@@ -321,7 +340,7 @@ function composeRemoteRect(
     visible = visible && iframeRect.visible;
   }
 
-  const rect = { ...childRect, x, y };
+  const rect = { ...childRect, x, y, w, h };
   if (iframeClip === undefined) throw new Error("OOPIF rect composition produced no clip");
   visible = visible && intersectBounds(boundsForRect(rect), iframeClip) !== undefined;
   return { rect: { ...rect, visible }, iframeClip };
@@ -334,15 +353,6 @@ function boundsForRect(rect: Pick<RectResult, "x" | "y" | "w" | "h">): Bounds | 
     top: rect.y,
     right: rect.x + rect.w,
     bottom: rect.y + rect.h,
-  };
-}
-
-function translateBounds(bounds: Bounds, x: number, y: number): Bounds {
-  return {
-    left: bounds.left + x,
-    top: bounds.top + y,
-    right: bounds.right + x,
-    bottom: bounds.bottom + y,
   };
 }
 
@@ -368,6 +378,17 @@ function clampInto(value: number, min: number, max: number): number {
 function isRectResult(value: unknown): value is RectResult {
   if (typeof value !== "object" || value === null) return false;
   const rect = value as Partial<RectResult>;
+  const frame = rect.frame;
+  if (
+    frame !== undefined &&
+    (!frame ||
+      ![frame.left, frame.top, frame.width, frame.height, frame.scaleX, frame.scaleY].every(
+        Number.isFinite,
+      ) ||
+      frame.scaleX <= 0 ||
+      frame.scaleY <= 0)
+  )
+    return false;
   return (
     [rect.x, rect.y, rect.w, rect.h].every(
       (part) => typeof part === "number" && Number.isFinite(part),
