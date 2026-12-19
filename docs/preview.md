@@ -41,7 +41,8 @@ tested on a physical device. A device may suspend Silk or close a background tab
 
 ## WebRTC postcard playground
 
-Extract `postcard-webrtc-0.2.0-alpha.1.zip` and serve the directory on HTTPS
+[Open the live playground](https://stdll00.github.io/remote-browser/).
+To run locally, extract `postcard-webrtc-0.2.0-alpha.1.zip` and serve the directory on HTTPS
 or run `python3 -m http.server 8081 --bind 127.0.0.1` inside it and open
 <http://127.0.0.1:8081/>. No gateway is required.
 
@@ -58,8 +59,8 @@ or run `python3 -m http.server 8081 --bind 127.0.0.1` inside it and open
   exchanging ping and pong messages. Disconnect to end the session.
 
 The static playground only shares the bundled postcard. General websites
-require the full Chromium gateway. GitHub Pages can serve the static files
-from the root of the `gh-pages` branch after a repository owner enables Pages.
+require the full Chromium gateway. GitHub Pages serves the static files from the root of the
+`gh-pages` branch.
 
 ## Build and test
 
@@ -79,3 +80,13 @@ The last command runs the Java URL-policy tests, builds and verifies the APK,
 and stages the APK, static demo and checksums in `scripts/out/preview-0.2.0-alpha.1`.
 For a subsequent prerelease, bump the package version and Android version code,
 update the changelog and follow the [release checklist](release-checklist.md).
+
+
+### Attach artifacts to a draft
+
+After CI passes on main, create an empty GitHub prerelease draft for the
+package version with a `v` prefix. Set the target to the full main commit SHA.
+Run **Package preview** from main. It verifies the APK and ZIP, attaches both
+with SHA256SUMS to the matching draft, and compares the hosted playground
+with the source. Review the files before publishing. The workflow never
+overwrites existing assets or publishes a draft.

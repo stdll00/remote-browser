@@ -1,0 +1,74 @@
+name: Package preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm package:preview && mkdir staging && cp -r scripts/out/preview-* staging/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: staging/
+          if-no-files-found: error
+          retention-days: 3
+
+  attach:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview
+      - name: Attach to the matching empty prerelease draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd preview-*
+          version=${PWD##*/preview-}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]+$ ]]
+          tag="v$version"
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq \
+            ".[] | select(.tag_name==\"$tag\" and .draft and .prerelease and .target_commitish==\"$GITHUB_SHA\" and (.assets|length)==0) | .id")
+          test -n "$draft"
+          sha256sum --check SHA256SUMS
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
+            "remote-browser-$version.apk" "postcard-webrtc-$version.zip" SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+  check-pages:
+    if: github.repository == 'stdll00/remote-browser' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare the deployed playground with the release source
+        run: |
+          node scripts/pages.mjs
+          for file in index.html peer.js style.css mirror.html postcard.html; do
+            curl -fsSL --retry 3 "https://stdll00.github.io/remote-browser/$file" | cmp - "scripts/out/pages/$file"
+          done
