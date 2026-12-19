@@ -24,6 +24,13 @@ comparison. The left pane contains real, selectable text.
 
 ## Quick start
 
+**Apple silicon Mac or ARM64 Linux** · [Download the ARM64 host preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.2)
+and follow the [setup and verification steps](docs/arm64.md). The archive
+includes both images. Run `./start.sh` with Docker Desktop to host a separate
+Chromium session on your Mac. The gateway listens on localhost only.
+
+### Build from source
+
 You need Docker Engine and Docker Compose v2 on a modern Linux host.
 
 ```sh

@@ -86,7 +86,7 @@ update the changelog and follow the [release checklist](release-checklist.md).
 
 After CI passes on main, create an empty GitHub prerelease draft for the
 package version with a `v` prefix. Set the target to the full main commit SHA.
-Run **Package preview** from main. It verifies the APK and ZIP, attaches both
+Run **Package preview** from main with the **clients** target. It verifies the APK and ZIP, attaches both
 with SHA256SUMS to the matching draft, and compares the hosted playground
 with the source. Review the files before publishing. The workflow never
 overwrites existing assets or publishes a draft.

@@ -42,7 +42,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap diagnose ERR
 
-"${compose[@]}" --project-name "$project" up --detach --build
+if [[ ${1:-} == --bundle ]]; then
+  COMPOSE_PROJECT_NAME="$project" ./start.sh >/dev/null
+  [[ -s .env ]]
+else
+  "${compose[@]}" --project-name "$project" up --detach --build
+fi
 
 deadline=$((SECONDS + 180))
 health=
@@ -75,6 +80,17 @@ curl --fail --silent "http://127.0.0.1:${smoke_port}/gate" |
 browser_id=$("${compose[@]}" --project-name "$project" ps -q browser)
 gateway_id=$("${compose[@]}" --project-name "$project" ps -q gateway)
 [[ -n $browser_id && -n $gateway_id ]]
+[[ -z $(docker port "$browser_id") ]]
+[[ $(docker port "$gateway_id" 3000/tcp) == "127.0.0.1:$smoke_port" ]]
+[[ $(docker exec "$browser_id" id -u) == 10001 ]]
+[[ $(docker exec "$gateway_id" id -u) != 0 ]]
+if [[ ${1:-} == --bundle ]]; then
+  for container in "$browser_id" "$gateway_id"; do
+    image=$(docker inspect --format '{{.Image}}' "$container")
+    [[ $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image") == "$(cat PLATFORM)" ]]
+    grep -Fq " $image" IMAGES.txt
+  done
+fi
 
 deadline=$((SECONDS + 60))
 while ((SECONDS < deadline)); do

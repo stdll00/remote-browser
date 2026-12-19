@@ -38,7 +38,12 @@ if [[ ! -e .env ]]; then
   created_env=1
 fi
 
-docker compose up --detach --build
+if [[ ${1:-} == --prebuilt ]]; then
+  export COMPOSE_FILE=compose.yml
+  docker compose up --detach --no-build --pull never
+else
+  docker compose up --detach --build
+fi
 
 published=$(docker compose port gateway 3000 | tail -n 1)
 published_port=${published##*:}

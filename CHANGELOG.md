@@ -4,6 +4,11 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.2] - 2026-12-19
+
+- Added a prebuilt Linux ARM64 host archive for Apple silicon and ARM64 Linux with a loopback-only launcher and SHA-256 checksum.
+- Added native ARM64 CI that builds, extracts and starts both containers and checks their architecture, health, users and published ports.
+
 ## [0.2.0-alpha.1] - 2026-12-19
 
 - Added the recorded split-screen demo with measured click latency and visual tests.
@@ -19,6 +24,7 @@ Notable changes to Remote Browser are recorded here.
 - Loopback-first Docker Compose deployment with generated credentials and an ephemeral profile.
 - Reproducible full-browser fidelity, OOPIF, media, security, and container acceptance gates.
 
-[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.1...HEAD
+[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.2...HEAD
+[0.2.0-alpha.2]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.2
 [0.2.0-alpha.1]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.1
 [0.1.0]: https://github.com/mystxcal/remote-browser/releases/tag/v0.1.0
