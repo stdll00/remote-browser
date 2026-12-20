@@ -18,7 +18,7 @@ if [[ ${1:-} == --ipa ]]; then
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
   app="$PWD/.build/Build/Products/Release-iphoneos/RemoteBrowser.app"
   test -x "$app/RemoteBrowser"
-  xcrun lipo -verify_arch arm64 "$app/RemoteBrowser"
+  xcrun lipo "$app/RemoteBrowser" -verify_arch arm64
   xcrun vtool -show-build "$app/RemoteBrowser" | grep -E 'platform[[:space:]]+IOS[[:space:]]*$'
   stage=$(mktemp -d "$PWD/.build/ipa.XXXXXX")
   trap 'rm -rf "$stage"' EXIT
