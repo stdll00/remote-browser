@@ -4,6 +4,13 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.5] - 2026-12-20
+
+- Restore missing SVG icons and serve images with repeated response headers without HTTP 500 errors.
+- Resolve IPv4 and IPv6 in parallel and share pending lookups to reduce delays loading stylesheets. The gateway now respects proxy settings for fallback and range requests.
+- Prevent renderer exits on pages such as Mozilla Japan by skipping the optional canvas snapshot worker in cross-origin frames. DOM recording and WebRTC remain available.
+- Add `pnpm test:sites` to compare DOM and pixel views on five public sites and check asset responses.
+- Avoid file chooser setup on Chromium network error pages.
 - Keep an iframe responsive to the next scroll when the host acknowledges its current position.
 - Discard text drafts and confirmations when the page, tab or driver changes. Reject queued edits for a previous document even if the tab and URL are unchanged.
 
@@ -43,7 +50,9 @@ Notable changes to Remote Browser are recorded here.
 - Loopback-first Docker Compose deployment with generated credentials and an ephemeral profile.
 - Reproducible full-browser fidelity, OOPIF, media, security, and container acceptance gates.
 
-[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.3...HEAD
+[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.5...HEAD
+[0.2.0-alpha.5]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.5
+[0.2.0-alpha.4]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.4
 [0.2.0-alpha.3]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.3
 [0.2.0-alpha.2]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.2
 [0.2.0-alpha.1]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.1

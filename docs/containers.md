@@ -2,10 +2,10 @@
 
 Pick the architecture of the **host** that runs Chromium. The viewing device can use a different CPU.
 
-| Docker engine | Typical host | Download both files from [v0.2.0-alpha.4](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.4) |
+| Docker engine | Typical host | Download both files from [v0.2.0-alpha.5](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.5) |
 | --- | --- | --- |
-| `linux/amd64` | Intel or AMD Windows PC, Intel Mac, x86-64 Linux | `remote-browser-0.2.0-alpha.4-linux-amd64.tar.gz` and its `.sha256` |
-| `linux/arm64` | Apple silicon Mac, ARM64 Linux | `remote-browser-0.2.0-alpha.4-linux-arm64.tar.gz` and its `.sha256` |
+| `linux/amd64` | Intel or AMD Windows PC, Intel Mac, x86-64 Linux | `remote-browser-0.2.0-alpha.5-linux-amd64.tar.gz` and its `.sha256` |
+| `linux/arm64` | Apple silicon Mac, ARM64 Linux | `remote-browser-0.2.0-alpha.5-linux-arm64.tar.gz` and its `.sha256` |
 
 Start Docker Desktop in Linux container mode or Docker Engine with Compose v2. Use a local
 Docker context. Check the engine with `docker version --format '{{.Server.Os}}/{{.Server.Arch}}'`.
@@ -22,7 +22,7 @@ Use the WSL 2 backend. Save your two files together in a new private folder on N
 cloud sync folders. In PowerShell, in that folder, run the following for an Intel or AMD PC.
 
 ```powershell
-$name = "remote-browser-0.2.0-alpha.4-linux-amd64"
+$name = "remote-browser-0.2.0-alpha.5-linux-amd64"
 $expected = ((Get-Content "$name.tar.gz.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash "$name.tar.gz" -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
 tar.exe -xzf "$name.tar.gz"
@@ -43,7 +43,7 @@ Set `arch=amd64` for Intel, AMD or x64 WSL. On Linux you can substitute `sha256s
 
 ```bash
 arch=arm64
-name="remote-browser-0.2.0-alpha.4-linux-$arch"
+name="remote-browser-0.2.0-alpha.5-linux-$arch"
 shasum -a 256 -c "$name.tar.gz.sha256" &&
   tar -xzf "$name.tar.gz" &&
   cd "$name" &&
