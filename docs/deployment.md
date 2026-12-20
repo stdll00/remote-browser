@@ -94,6 +94,12 @@ VPN, or upstream access proxy when the service is exposed to more than a small t
 
 ## Browser egress
 
+For outbound requests made by the gateway itself (asset fallback and byte ranges),
+the gateway process honors `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` through Undici.
+Lowercase settings take precedence. Only configure a trusted proxy because requests can
+include site cookies. This does not configure Chromium or change the gateway's private
+address checks.
+
 Compose does not silently modify the host firewall. Without an operator-installed policy,
 authoritative Chromium can reach addresses routable from the Docker host. This matters because
 visited sites execute untrusted JavaScript.

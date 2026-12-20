@@ -109,6 +109,14 @@ This runs live Wikipedia and Hacker News through generic link/form/scroll script
 `scripts/out/p2-diff-real.{md,json}`. Those files are ignored, and this mode is intentionally absent
 from CI because origin content and network access are unstable.
 
+For a visual check of the built viewer, run `CHROME_PATH=/usr/bin/google-chrome pnpm test:sites`.
+This opens Stsbot, Zenn, Mozilla Japan, Yahoo! JAPAN and Rakuten without submitting forms. It
+checks external SVG symbols on Stsbot, waits for a pixel frame and the return to the DOM, and
+reports HTTP errors from the asset proxy. It saves screenshots and `results.json` locally in
+`scripts/out/live-views/`. Set `P2_DIFF_FIXTURE` to `stsbot`, `zenn`, `mozilla`, `yahoo` or
+`rakuten` to run one page. Review the screenshots for layout differences. These opt-in checks
+use the loopback E2E gateway and a fresh test session. Keep them out of public deployments.
+
 The fixture server also exposes advisory public-embed specimens at
 `/fixtures/live-youtube-embed` and `/fixtures/live-consent-iframe`; these are reserved for the
 real-sites lane and are never part of deterministic CI.

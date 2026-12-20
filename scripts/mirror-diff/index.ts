@@ -36,6 +36,7 @@ import {
 import { pollForStableConvergence } from "./convergence";
 import { interactionStatesMatch, normalizeInnerText, scoreSnapshots } from "./score";
 import { runOopifDiff } from "./oopif";
+import { checkLiveViews } from "./live-views";
 import type { DiffScore, DomSnapshot } from "./types";
 
 const START_TIMEOUT_MS = 120_000;
@@ -702,42 +703,57 @@ async function driveRealSiteInteractions(
     fixture.interactionProfile === "wikipedia"
       ? "#bodyContent a[href]:visible"
       : "a[href$='/newest']:visible";
-  const beforeUrl = await remoteValue<string>(gatewayUrl, tab, "location.href");
+  const before = await currentTab(gatewayUrl);
   await frame.locator(linkSelector).first().click();
-  await waitFor(`${fixture.label} authoritative link`, ACTION_TIMEOUT_MS, async () => {
-    const currentUrl = await remoteValue<string>(gatewayUrl, tab, "location.href");
-    return currentUrl !== beforeUrl ? true : undefined;
-  });
-  if (fixture.interactionProfile === "hacker-news") {
-    await page.waitForFunction(
-      () =>
-        (
-          document.querySelector<HTMLIFrameElement>("#mirror-host iframe")?.contentDocument?.body
-            ?.innerText ?? ""
-        ).includes("Hacker News"),
-      undefined,
-      { timeout: ACTION_TIMEOUT_MS },
-    );
-  }
-
-  await frame.locator("body").hover();
+  // Both Hacker News pages contain the same banner. Wait for the new
+  // document on both ends before sending a wheel event to the viewer.
+  const title = await waitFor(
+    `${fixture.label} authoritative link`,
+    ACTION_TIMEOUT_MS,
+    async () => {
+      const current = await currentTab(gatewayUrl);
+      if (current.url === before.url || current.docId === before.docId) return undefined;
+      return (await remoteValue<string>(gatewayUrl, tab, "document.title")) || undefined;
+    },
+  );
+  await page.waitForFunction((title) => {
+    const host = document.querySelector<HTMLElement>("#mirror-host");
+    const doc = host?.querySelector("iframe")?.contentDocument;
+    return host?.dataset.mirrorState === "live" && doc?.title === title && !!doc.body?.innerText;
+  }, title);
+  await waitForInputReady(gatewayUrl, tab);
+  const viewport = await page.locator("#mirror-host").boundingBox();
+  assert(viewport);
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
   await page.mouse.wheel(0, 480);
   const scrollTop = await waitFor(`${fixture.label} live scroll`, ACTION_TIMEOUT_MS, async () => {
     const value = await remoteValue<number>(gatewayUrl, tab, "window.scrollY");
     return value > 0 ? value : undefined;
   });
 
+  // Exercise the return trip before targeting header controls. Otherwise
+  // Playwright scrolls the mirror implicitly and clicks during that scroll.
+  await page.mouse.wheel(0, -480);
+  await waitFor(`${fixture.label} live scroll back`, ACTION_TIMEOUT_MS, async () =>
+    (await remoteValue<number>(gatewayUrl, tab, "window.scrollY")) === 0 ? true : undefined,
+  );
+
   const input = frame
-    .locator('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])')
+    .locator('input:is([type="text"], [type="search"], :not([type])):visible:enabled')
     .first();
   let tabFocus = false;
   if ((await input.count()) > 0) {
     await input.click();
+    await waitFor(`${fixture.label} input focus`, ACTION_TIMEOUT_MS, async () =>
+      (await remoteValue<boolean>(gatewayUrl, tab, "document.activeElement?.matches('input')"))
+        ? true
+        : undefined,
+    );
     await page.keyboard.press("Tab");
     tabFocus = true;
   }
 
-  const select = frame.locator("select:not([multiple])").first();
+  const select = frame.locator("select:not([multiple]):visible:enabled").first();
   let selectedValue = "<not-present>";
   if ((await select.count()) > 0) {
     await select.click();
@@ -931,12 +947,33 @@ async function runSnapshotDiff(chromePath: string): Promise<void> {
       viewerLogs.push(`console.${message.type()}: ${message.text()}`),
     );
     page.on("pageerror", (error) => viewerLogs.push(`pageerror: ${error.message}`));
+    // Vite proxies /s/ to the gateway. The E2E transport skips the access
+    // gate, but asset requests still require a real driver session cookie.
+    if (realSiteMode) {
+      const login = await page.request.post(gatewayUrl + "/gate", {
+        form: { password: "e2e-test-only" },
+        maxRedirects: 0,
+      });
+      assert.equal(login.status(), 303, "live-site viewer login");
+      assert(
+        (await page.context().cookies()).some((cookie) => cookie.name === "__Host-mirror-session"),
+        "live-site viewer did not receive a session",
+      );
+    }
     const snapshots = trackSnapshots(page);
-    await page.goto(viewerUrl, { waitUntil: "domcontentloaded", timeout: START_TIMEOUT_MS });
+    const liveViews = realSiteMode && process.env.P2_DIFF_VIEWS === "1";
+    await page.goto(liveViews ? gatewayUrl : viewerUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: START_TIMEOUT_MS,
+    });
     await page.waitForSelector('#connection-state[data-state="open"]', {
       timeout: START_TIMEOUT_MS,
     });
     await currentTab(gatewayUrl);
+    if (liveViews) {
+      await checkLiveViews(page, resolve(OUT_DIR, "live-views"));
+      return;
+    }
 
     const fixtureFilter = process.env.P2_DIFF_FIXTURE;
     const availableFixtures = realSiteMode ? REAL_SITE_FIXTURES : site.fixtures;

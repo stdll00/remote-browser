@@ -31,6 +31,19 @@ function fullSnapshot(root: unknown): eventWithTime {
 }
 
 describe("CSS URL parsing", () => {
+  it("keeps SVG fragments outside the fetched URL without breaking CSS quotes", () => {
+    const urls: string[] = [];
+    const result = rewriteCssText(
+      "mask:url('shape.svg#layer(1)'); filter:url(#self)",
+      (url) => {
+        urls.push(url);
+        return "/asset";
+      },
+      "https://cdn.example/theme.css",
+    );
+    expect(urls).toEqual(["https://cdn.example/shape.svg"]);
+    expect(result).toBe("mask:url('/asset#layer%281%29'); filter:url(#self)");
+  });
   const wrap = (url: string) => `<${url}>`;
 
   it("rewrites url() in unquoted, single-quoted, and double-quoted forms", () => {
@@ -476,6 +489,55 @@ describe("rrweb RewriteStage", () => {
     const changes = (next.data as unknown as { attributes: { attributes: { href: string } }[] })
       .attributes;
     expect(proxiedRef(changes[0]!.attributes.href).url).toBe("https://cdn.example/next.css");
+  });
+
+  it("shares the sprite file while preserving symbol IDs and local references", () => {
+    const stage = createRewriteStage(KEY);
+    stage(event({ type: EventType.Meta, data: { href: "https://page.example/app/" } }), CTX);
+    const node = (id: number, tagName: string, attributes: Record<string, string>) => ({
+      id,
+      type: 2,
+      tagName,
+      attributes,
+    });
+    const snapshot = stage(
+      fullSnapshot({
+        type: 0,
+        childNodes: [
+          node(1, "use", { href: "./icons.svg#logo" }),
+          node(2, "use", { "xlink:href": "./icons.svg#book" }),
+          node(3, "use", { href: "#inline" }),
+          node(4, "use", { href: "https://page.example/app/#inline" }),
+          node(5, "a", { href: "https://page.example/docs#start" }),
+          node(6, "image", { href: "./card.png" }),
+        ],
+      }),
+      CTX,
+    );
+    const attrs = (
+      snapshot.data as unknown as { node: { childNodes: ReturnType<typeof node>[] } }
+    ).node.childNodes.map((child) => child.attributes);
+    const file = attrs[0]!.href!.split("#")[0]!;
+    expect(proxiedRef(file).url).toBe("https://page.example/app/icons.svg");
+    expect(attrs[0]!.href).toBe(file + "#logo");
+    expect(attrs[1]!["xlink:href"]).toBe(file + "#book");
+    expect(attrs[2]!.href).toBe("#inline");
+    expect(attrs[3]!.href).toBe("#inline");
+    expect(attrs[4]!.href).toBe("https://page.example/docs#start");
+    expect(proxiedRef(attrs[5]!.href!).url).toBe("https://page.example/app/card.png");
+    const delta = stage(
+      event({
+        type: EventType.IncrementalSnapshot,
+        data: {
+          source: IncrementalSource.Mutation,
+          attributes: [{ id: 1, attributes: { href: "./icons.svg#next" } }],
+        },
+      }),
+      CTX,
+    );
+    expect(delta.data).toMatchObject({
+      attributes: [{ id: 1, attributes: { href: file + "#next" } }],
+    });
   });
 
   it("returns an event by identity when it contains no target URL fields", () => {
