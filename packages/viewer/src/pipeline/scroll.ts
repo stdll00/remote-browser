@@ -137,6 +137,15 @@ export function createScrollFilter(options: ScrollFilterOptions): ScrollFilter {
     const nodeId = documentScrollNodes.get(data.id)?.nodeId ?? data.id;
     const local = userScrolling.get(nodeId);
     const reconcile = documentReconciles.get(nodeId)?.reconcile;
+    // A child window already at the host position emits no native event.
+    // Do not suppress its next real gesture or let an older snap undo it.
+    if (reconcile?.atPosition?.(data.x, data.y)) {
+      const previous = pendingServerSnaps.get(nodeId);
+      if (previous) cancel(previous.timer);
+      pendingServerSnaps.delete(nodeId);
+      expectedServer.delete(nodeId);
+      return null;
+    }
     if (local !== undefined && ctx.nowMs - local.lastLocalTs < suppressMs) {
       if (reconcile !== undefined) {
         scheduleReconcile(

@@ -4,6 +4,7 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+- Keep an iframe responsive to the next scroll when the host acknowledges its current position.
 - Discard text drafts and confirmations when the page, tab or driver changes. Reject queued edits for a previous document even if the tab and URL are unchanged.
 
 ## [0.2.0-alpha.4] - 2026-12-20
