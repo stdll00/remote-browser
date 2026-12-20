@@ -66,6 +66,7 @@ describe("connectGateway", () => {
     sockets[0]!.open();
     expect(sockets[0]!.sent.map(JSON.parse)).toEqual([
       { t: "resync-req", tab: "T1", reason: "test" },
+      { t: "ping", id: 1, sentTs: Date.now() },
     ]);
 
     sockets[0]!.receive(JSON.stringify({ t: "snapshot", tab: "T1", epoch: 1, seq: 1, data: [] }));
@@ -137,6 +138,7 @@ describe("connectGateway", () => {
       { t: "view", tab: "T1", w: 1280, h: 720, dpr: 1 },
       { t: "resync-req", tab: "T1", reason: "ws reconnect" },
       { t: "key", tab: "T1", kind: "down", key: "a", code: "KeyA", mods: 0 },
+      { t: "ping", id: 2, sentTs: Date.now() },
     ]);
     gateway.close();
   });
