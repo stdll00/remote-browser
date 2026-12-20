@@ -32,12 +32,17 @@ export function createPxView(options: PxViewOptions): PxView {
   let activeTab: TabId | null = null;
   let canvas: HTMLCanvasElement | null = null;
   let detachInput = () => {};
-  let cancelPaint = () => {};
+  let decoding: HTMLImageElement | null = null;
+  let pending: PxFrame | null = null;
   let destroyed = false;
 
+  const cancelFrames = () => {
+    pending = null;
+    if (decoding) decoding.onload = decoding.onerror = null;
+    decoding = null;
+  };
   const removeCanvas = () => {
-    cancelPaint();
-    cancelPaint = () => {};
+    cancelFrames();
     detachInput();
     detachInput = () => {};
     canvas?.remove();
@@ -58,6 +63,41 @@ export function createPxView(options: PxViewOptions): PxView {
     return next;
   };
 
+  // Finish the in-flight decode even when frames arrive faster than we can paint.
+  // Keep just the newest waiting frame. A failed or cancelled decode never touches
+  // the live canvas, and the DOM stays visible until the first successful decode.
+  const decode = (frame: PxFrame) => {
+    if (decoding) {
+      pending = frame;
+      return;
+    }
+    const image = options.createImage?.() ?? new Image();
+    decoding = image;
+    const finish = (ready: boolean) => {
+      if (image !== decoding) return;
+      image.onload = image.onerror = null;
+      decoding = null;
+      if (ready) {
+        const target = enterPx(frame.tab);
+        // Setting either dimension clears the backing store, even for equal values.
+        // Resize and paint in the same task so no empty frame reaches the display.
+        const w = positiveDimension(frame.w);
+        const h = positiveDimension(frame.h);
+        if (target.width !== w) target.width = w;
+        if (target.height !== h) target.height = h;
+        target.getContext("2d")?.drawImage(image, 0, 0, w, h);
+      }
+      const next = pending;
+      pending = null;
+      if (next) decode(next);
+    };
+    image.onload = () => finish(true);
+    image.onerror = () => finish(false);
+    image.src = frame.data.startsWith("data:")
+      ? frame.data
+      : `data:image/jpeg;base64,${frame.data}`;
+  };
+
   const enterDom = (tab: TabId) => {
     removeCanvas();
     options.container.dataset.mirrorState = "building";
@@ -72,13 +112,14 @@ export function createPxView(options: PxViewOptions): PxView {
         if (message.tab !== activeTab) return;
         // A mode announcement alone must not disturb rrweb's live iframe or its document-set
         // observers. Pixel mode claims the shared host only when an actual frame is available.
-        if (message.mode === "dom" && canvas !== null) enterDom(message.tab);
+        if (message.mode === "dom") {
+          if (canvas !== null) enterDom(message.tab);
+          else cancelFrames();
+        }
         return;
       }
       if (message.tab !== activeTab || modes.get(message.tab) !== "px") return;
-      const target = enterPx(message.tab);
-      cancelPaint();
-      cancelPaint = paintPxFrame(target, message, options.createImage);
+      decode(message);
     },
     selectTab(tab) {
       if (destroyed || tab === activeTab) return;
@@ -93,28 +134,6 @@ export function createPxView(options: PxViewOptions): PxView {
       modes.clear();
       activeTab = null;
     },
-  };
-}
-
-export function paintPxFrame(
-  canvas: HTMLCanvasElement,
-  frame: Pick<PxFrame, "data" | "w" | "h">,
-  createImage: () => HTMLImageElement = () => new Image(),
-): () => void {
-  canvas.width = positiveDimension(frame.w);
-  canvas.height = positiveDimension(frame.h);
-  const context = canvas.getContext("2d");
-  if (context === null) return () => {};
-  const image = createImage();
-  let live = true;
-  image.onload = () => {
-    if (!live) return;
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  };
-  image.src = frame.data.startsWith("data:") ? frame.data : `data:image/jpeg;base64,${frame.data}`;
-  return () => {
-    live = false;
-    image.onload = null;
   };
 }
 

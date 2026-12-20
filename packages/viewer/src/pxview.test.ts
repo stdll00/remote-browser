@@ -7,6 +7,7 @@ type Listener = (event: never) => void;
 
 class FakeImage {
   onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   src = "";
 }
 
@@ -106,12 +107,13 @@ describe("P2 viewer pixel fallback", () => {
     expect(container.child).toEqual({ kind: "mirror" });
     view.handle({ t: "px", tab: "tab-1", data: "jpeg-base64", w: 800, h: 400 });
 
+    expect(container.child).toEqual({ kind: "mirror" });
+    expect(images[0]?.src).toBe("data:image/jpeg;base64,jpeg-base64");
+    images[0]?.onload?.();
     expect(enterPx).toHaveBeenCalledWith("tab-1");
     expect(container.child).toBe(container.canvas);
     expect(container.canvas.width).toBe(800);
     expect(container.canvas.height).toBe(400);
-    expect(images[0]?.src).toBe("data:image/jpeg;base64,jpeg-base64");
-    images[0]?.onload?.();
     expect(container.canvas.drawImage).toHaveBeenCalledWith(images[0], 0, 0, 800, 400);
 
     container.canvas.fire("mousedown", mouse());
@@ -140,6 +142,58 @@ describe("P2 viewer pixel fallback", () => {
 
     view.handle({ t: "px", tab: "tab-1", data: "late", w: 1, h: 1 });
     expect(images).toHaveLength(1);
+  });
+
+  it("keeps the painted frame through slow decodes, errors, resizes and mode changes", () => {
+    const container = new FakeContainer();
+    const images: FakeImage[] = [];
+    const view = createPxView({
+      container: container as unknown as HTMLElement,
+      send: vi.fn(),
+      onEnterPx: vi.fn(),
+      createImage: () => {
+        const image = new FakeImage();
+        images.push(image);
+        return image as unknown as HTMLImageElement;
+      },
+    });
+    const frame = (data: string, w = 800) => view.handle({ t: "px", tab: "a", w, h: 400, data });
+    view.selectTab("a");
+    view.handle({ t: "mode", tab: "a", mode: "px" });
+    frame("first");
+    frame("second");
+    frame("newest");
+    expect(images).toHaveLength(1);
+    images[0]!.onload!();
+    expect(images).toHaveLength(2);
+    expect(images[1]!.src).toContain("newest");
+    expect(container.canvas.drawImage).toHaveBeenCalledTimes(1);
+    // Even a same-size assignment clears an HTML canvas. Count actual writes.
+    let width = container.canvas.width;
+    const reset = vi.fn((w: number) => {
+      width = w;
+    });
+    Object.defineProperty(container.canvas, "width", { get: () => width, set: reset });
+    images[1]!.onload!();
+    expect(reset).not.toHaveBeenCalled();
+    frame("broken", 900);
+    frame("resized", 1000);
+    images[2]!.onerror!();
+    expect(reset).not.toHaveBeenCalled();
+    expect(container.canvas.drawImage).toHaveBeenCalledTimes(2);
+    images[3]!.onload!();
+    expect(reset).toHaveBeenCalledExactlyOnceWith(1000);
+    expect(container.canvas.drawImage).toHaveBeenCalledTimes(3);
+    frame("late");
+    const late = images[4]!.onload!;
+    view.handle({ t: "mode", tab: "a", mode: "dom" });
+    late();
+    expect(view.getCanvas()).toBeNull();
+    view.handle({ t: "mode", tab: "a", mode: "px" });
+    frame("abandoned");
+    view.selectTab("b");
+    expect(images[5]!.onload).toBeNull();
+    expect(view.getCanvas()).toBeNull();
   });
 
   it("leaves the mirror host untouched while DOM mode owns it", () => {
