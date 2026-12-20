@@ -124,6 +124,9 @@ async function exercise(page: Page, url: string) {
   const frame = page.frameLocator("#mirror-host iframe");
   const synced = () => page.locator("#sync[data-match=true]").waitFor();
   await synced();
+  // The local gateway answers the opening ping before its debounced viewport
+  // snapshot. A later resize could otherwise hide a missing startup measurement.
+  assert.notEqual(await page.locator("#rtt").innerText(), "—");
   const sameSize = () =>
     page.waitForFunction(() => {
       const image = document.querySelector<HTMLImageElement>("#reference")!;
@@ -141,7 +144,6 @@ async function exercise(page: Page, url: string) {
     await sameSize();
     await synced();
   }
-  await page.waitForFunction(() => document.querySelector("#rtt")?.textContent !== "—");
   await comparePixels(page);
 
   const stop = record ? await capture(page) : null;

@@ -109,6 +109,11 @@ viewer's DOM replay. Use the [full browser](#quick-start) for other sites.
 of the two panes in CI. `pnpm demo:record` repeats the checks and records the
 GIF above using FFmpeg. Both commands launch their own demo server.
 
+Run `pnpm bench:startup` to measure the first click on nine fresh viewer
+connections to the same demo server. It reports each click-to-mirror time and
+the median in milliseconds, with no warm-up clicks or window resizing.
+Set `RUNS` to change the sample count.
+
 ## Compared with
 
 Most remote browsing hands you pixels. Remote Browser hands you a rebuilt page,
