@@ -31,6 +31,7 @@
     "p2-diff:ci": "node scripts/p2-diff-ci.mjs default",
     "p2-diff:oopif:ci": "node scripts/p2-diff-ci.mjs oopif",
     "p2-diff": "pnpm run build && pnpm run p2-diff:run",
+    "test:sites": "pnpm run build && P2_DIFF_REAL_SITES=1 P2_DIFF_VIEWS=1 pnpm run p2-diff:run",
     "p2-diff:real": "pnpm run build && P2_DIFF_REAL_SITES=1 pnpm run p2-diff:run",
     "p2-resync:chaos": "tsx scripts/p2-resync-chaos.ts",
     "p2-resync:chaos:10m": "tsx scripts/p2-resync-chaos.ts --ten-minutes",
