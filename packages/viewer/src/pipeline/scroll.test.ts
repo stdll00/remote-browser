@@ -85,6 +85,25 @@ describe("P1 local-first scroll", () => {
     filter.reset();
   });
 
+  it("forwards a quick scroll back after a no-op host acknowledgement", () => {
+    let now = 0;
+    const sent: Up[] = [];
+    const filter = createScrollFilter({ send: (msg) => sent.push(msg), now: () => now });
+    filter.registerDocumentScroll(42, 0, {
+      atPosition: (x, y) => x === 0 && y === 540,
+      settleMs: 0,
+      snap: () => {
+        throw new Error("Already there");
+      },
+    });
+    filter.localScroll("T1", 0, 0, 540);
+    now = 600;
+    filter(scrollEvent(42, 0, 540), { tab: "T1", nowMs: now });
+    now = 850;
+    filter.localScroll("T1", 0, 0, 0);
+    expect(sent).toMatchObject([{ y: 540 }, { y: 0 }]);
+  });
+
   it("reconciles a suppressed top-window echo to the authoritative server position", () => {
     let now = 0;
     const sent: Up[] = [];

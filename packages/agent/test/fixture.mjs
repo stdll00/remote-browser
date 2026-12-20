@@ -13,6 +13,10 @@ export async function loadFixture(page, html, headers = {}) {
   try {
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "load" });
   } finally {
-    await server[Symbol.asyncDispose]();
+    // Chromium can leave a speculative connection open without sending HTTP.
+    // No fixture request needs to survive the completed page load.
+    const closed = server[Symbol.asyncDispose]();
+    server.closeAllConnections();
+    await closed;
   }
 }

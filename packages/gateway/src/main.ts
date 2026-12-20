@@ -427,7 +427,17 @@ async function main(): Promise<void> {
       await screencast?.handle(msg);
       return;
     }
-    if (isInputMsg(msg)) await inputRelay(viewerId, msg);
+    if (isInputMsg(msg)) {
+      const applied = await inputRelay(viewerId, msg);
+      if (
+        (msg.t === "text" || msg.t === "value") &&
+        msg.inputId !== undefined &&
+        Number.isSafeInteger(msg.inputId)
+      ) {
+        const ack: Down = { t: "input-ack", tab: msg.tab, inputId: msg.inputId, applied };
+        viewersById.get(viewerId)?.send(ack, encodeMsg(ack));
+      }
+    }
   }
 
   function pageTarget(tab?: unknown): TargetRef | undefined {

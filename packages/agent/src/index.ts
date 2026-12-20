@@ -183,6 +183,9 @@ function createMainWorldBridge(config: AgentBridgeConfig): MainWorldBridge {
   emitter.emit({ kind: "hello", docId, url: location.href, isTop, ts: Date.now() });
 
   record({
+    // Slow ads and third-party frames can hold window.load for tens of seconds.
+    // Capture parsed content first and let the normal mutation stream fill it in.
+    recordAfter: "DOMContentLoaded",
     recordCrossOriginIframes: true,
     recordCanvas,
     ...(recordCanvas

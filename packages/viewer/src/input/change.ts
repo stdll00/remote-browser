@@ -31,6 +31,7 @@ export interface ChangeCaptureOptions {
   typingWindowMs?: number;
   orphanWindowMs?: number;
   composingFlushMs?: number;
+  acceptsComposition?(event: CompositionEvent): boolean;
   setTimer?: typeof setTimeout;
   clearTimer?: typeof clearTimeout;
   onEditableInput?(focus: EditableFocus): void;
@@ -51,6 +52,8 @@ export function attachChangeCapture(options: ChangeCaptureOptions): {
   const forwardedClock = options.forwardedClock ?? createForwardedInputClock();
   const valueClock = createForwardedInputClock();
   const lastValues = new WeakMap<ValueControl, string>();
+  // Only run the idle fallback for keyboards that omit compositionstart.
+  const activeComposition = new WeakSet<ValueControl>();
   const composingNodes = new Set<number>();
   const composeFlushTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
@@ -125,7 +128,9 @@ export function attachChangeCapture(options: ChangeCaptureOptions): {
     if (resolved === null || !isEchoField(resolved.control)) return;
     options.onEditableInput?.({ element: resolved.control, nodeId: resolved.nodeId });
     const isComposing = (event as InputEvent).isComposing;
+    if (isComposing && activeComposition.has(resolved.control)) return;
     if (composingNodes.has(resolved.nodeId) && !isComposing) {
+      activeComposition.delete(resolved.control);
       composingNodes.delete(resolved.nodeId);
       cancelComposeFlush(resolved.nodeId);
     }
@@ -165,22 +170,27 @@ export function attachChangeCapture(options: ChangeCaptureOptions): {
     if (!event.isTrusted) return;
     const resolved = resolveControl(event.target);
     if (resolved === null || !isEchoField(resolved.control)) return;
+    activeComposition.add(resolved.control);
+    forwardedClock.forget(resolved.nodeId);
     composingNodes.add(resolved.nodeId);
-    armComposeFlush(resolved.control, resolved.nodeId);
+    cancelComposeFlush(resolved.nodeId);
   };
 
   const onCompositionEnd = (event: CompositionEvent) => {
-    if (!event.isTrusted) return;
     const resolved = resolveControl(event.target);
     if (resolved === null || !isEchoField(resolved.control)) return;
-    composingNodes.delete(resolved.nodeId);
+    if (!(options.acceptsComposition?.(event) ?? event.isTrusted)) return;
+    activeComposition.delete(resolved.control);
+    const awaitingCommit = composingNodes.delete(resolved.nodeId);
     cancelComposeFlush(resolved.nodeId);
-    sendValue(resolved.control, resolved.nodeId);
+    if (awaitingCommit || lastValues.get(resolved.control) !== resolved.control.value)
+      sendValue(resolved.control, resolved.nodeId);
   };
 
   const flush = (target: Element) => {
     const resolved = resolveControl(target);
     if (resolved === null || !composingNodes.has(resolved.nodeId)) return;
+    activeComposition.delete(resolved.control);
     composingNodes.delete(resolved.nodeId);
     cancelComposeFlush(resolved.nodeId);
     sendValue(resolved.control, resolved.nodeId);

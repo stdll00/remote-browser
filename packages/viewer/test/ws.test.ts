@@ -104,7 +104,7 @@ describe("connectGateway", () => {
     expect(sockets).toHaveLength(2);
   });
 
-  it("lets reconnect send view before flushing input queued while disconnected", () => {
+  it("restores geometry without replaying disconnected edits into a new document", () => {
     const sockets: FakeSocket[] = [];
     let gateway: ReturnType<typeof connectGateway>;
     gateway = connectGateway("ws://example.test/ws", () => {}, {
@@ -131,13 +131,15 @@ describe("connectGateway", () => {
       code: "KeyA",
       mods: 0,
     });
+    gateway.send({ t: "text", tab: "T1", insert: "東京", inputId: 1 });
+    gateway.send({ t: "value", tab: "T1", nodeId: 2, value: "test", inputId: 2 });
+    gateway.send({ t: "ime", tab: "T1", text: "変換", selStart: 0, selEnd: 2 });
     vi.advanceTimersByTime(25);
     sockets[1]!.open();
 
     expect(sockets[1]!.sent.map(JSON.parse)).toEqual([
       { t: "view", tab: "T1", w: 1280, h: 720, dpr: 1 },
       { t: "resync-req", tab: "T1", reason: "ws reconnect" },
-      { t: "key", tab: "T1", kind: "down", key: "a", code: "KeyA", mods: 0 },
       { t: "ping", id: 2, sentTs: Date.now() },
     ]);
     gateway.close();

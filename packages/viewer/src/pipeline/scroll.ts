@@ -31,6 +31,8 @@ interface ExpectedServerScroll {
 }
 
 interface DocumentScrollReconcile {
+  /** No native scroll event will be generated if the page is already here. */
+  atPosition?(x: number, y: number): boolean;
   snap(x: number, y: number): void;
   /** Preserve rrweb's smooth phase for this long before enforcing the exact server position. */
   settleMs: number;
@@ -90,6 +92,12 @@ export function createScrollFilter(options: ScrollFilterOptions): ScrollFilter {
   const snapAuthoritative = (nodeId: number, x: number, y: number, timestamp: number): boolean => {
     const registration = documentReconciles.get(nodeId);
     if (registration === undefined) return false;
+    // An acknowledged local scroll often needs no movement. Arming an echo guard
+    // then would swallow the next real wheel/touch scroll for up to two seconds.
+    if (registration.reconcile.atPosition?.(x, y)) {
+      expectedServer.delete(nodeId);
+      return true;
+    }
     expectServerScroll(nodeId, x, y, timestamp);
     registration.reconcile.snap(x, y);
     return true;
@@ -258,7 +266,8 @@ export function attachScrollSync(options: ScrollSyncOptions): () => void {
           nodeId,
           view !== null
             ? {
-                snap: (x, y) => view.scrollTo({ left: x, top: y, behavior: "auto" }),
+                atPosition: (x, y) => view.scrollX === x && view.scrollY === y,
+                snap: (x, y) => view.scrollTo({ left: x, top: y, behavior: "instant" }),
                 settleMs: options.doc === rootDoc ? 0 : 500,
               }
             : undefined,

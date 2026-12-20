@@ -1,5 +1,7 @@
 /** Viewer shell layout. */
-import { useEffect, useRef, useState } from "preact/hooks";
+import { TextEntry } from "./chrome/text-entry";
+import { createTextDelivery, type Delivery } from "./input/delivery";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { AgentMsg, Down, HostGpu, eventWithTime, TabId } from "@mirror/protocol";
 import { EventType, micOrigin } from "@mirror/protocol";
 import { createMirror, type Mirror } from "./mirror";
@@ -76,6 +78,11 @@ export function App() {
   const [micStatus, setMicStatus] = useState<MicrophoneStatus>({ stage: "off" });
   const hostRef = useRef<HTMLElement>(null);
   const socketRef = useRef<GatewaySocket | null>(null);
+  const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const textDelivery = useMemo(
+    () => createTextDelivery((message) => socketRef.current?.send(message), setDelivery),
+    [],
+  );
   const mirrorRef = useRef<Mirror | null>(null);
   const pxViewRef = useRef<PxView | null>(null);
   const dismissedDownloadIdsRef = useRef(new Set<string>());
@@ -174,7 +181,8 @@ export function App() {
         return attachMirrorInput({
           replayer,
           tab,
-          send: (message) => socket?.send(message),
+          send: textDelivery.send,
+          onCompositionStart: textDelivery.dismiss,
           onEditableFocus: echo.setFocused,
           onEditableInput: echo.input,
           onKeyDown: echo.keyDown,
@@ -191,7 +199,7 @@ export function App() {
       if (pxView !== null) return pxView;
       pxView = createPxView({
         container: host,
-        send: (message) => socket?.send(message),
+        send: textDelivery.send,
         onEnterPx: () => mirror.teardown(),
       });
       if (currentTab !== null) pxView.selectTab(currentTab);
@@ -208,6 +216,7 @@ export function App() {
     const cleanup = () => {
       mic.dispose();
       micRef.current = null;
+      textDelivery.dispose();
       socket?.close();
       resizeObserver.disconnect();
       window.removeEventListener("resize", onWindowResize);
@@ -236,6 +245,7 @@ export function App() {
     socket = connectGateway(
       gatewayUrl(),
       (message: Down) => {
+        if (message.t === "input-ack") return textDelivery.acknowledge(message);
         mic.handle(message);
         if (message.t === "mic-state") return;
         if (message.t === "px" || (message.t === "mode" && message.mode === "px")) {
@@ -313,6 +323,7 @@ export function App() {
         onStateChange(state, reconnected) {
           setConnection(state);
           if (state === "closed") {
+            textDelivery.disconnect();
             mic.stop();
             setGpu(undefined);
             mirror.connectionLost();
@@ -336,8 +347,9 @@ export function App() {
     return cleanup;
   }, []);
 
+  const unreachable = activeTab !== null && chromeByTab[activeTab]?.unreachable;
   const origin =
-    activeTab === null
+    activeTab === null || unreachable
       ? null
       : micOrigin(
           chromeByTab[activeTab]?.url ?? tabs.find((tab) => tab.id === activeTab)?.url ?? "",
@@ -371,6 +383,21 @@ export function App() {
           send={(message) => socketRef.current?.send(message)}
         />
         <div class="session-tools">
+          <TextEntry
+            key={JSON.stringify([activeTab, origin, viewerId])}
+            disabled={
+              !activeTab ||
+              !viewerId ||
+              viewerId !== driverId ||
+              connection !== "open" ||
+              !!unreachable
+            }
+            dismiss={textDelivery.dismiss}
+            delivery={delivery?.tab === activeTab ? delivery : null}
+            send={(insert) =>
+              activeTab ? textDelivery.send({ t: "text", tab: activeTab, insert }) : undefined
+            }
+          />
           <button
             id="mic"
             type="button"
@@ -416,7 +443,23 @@ export function App() {
           </button>
         </div>
       )}
-      <main id="mirror-host" ref={hostRef} />
+      <main id="mirror-host" ref={hostRef} aria-hidden={unreachable || undefined} />
+      {unreachable && (
+        <div id="navigation-error" role="alert">
+          <strong>The host could not open this page.</strong>
+          <span>Check the address or the host’s network connection.</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === null) return;
+              const url = chromeByTab[activeTab]?.url;
+              if (url) socketRef.current?.send({ t: "nav", tab: activeTab, action: "go", url });
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
       <HudLayer
         gpu={gpu}
         connection={connection}

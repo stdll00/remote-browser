@@ -44,7 +44,7 @@ export function attachCompositionUnderline({ doc }: CompositionUnderlineOptions)
     }
     const width = Math.max(12, measureText(doc, target, text || " "));
     const anchor = caretAnchor(doc, target, text);
-    underline.dataset.composition = text;
+    if ((target as HTMLInputElement).type !== "password") underline.dataset.composition = text;
     underline.style.width = `${Math.ceil(width)}px`;
     underline.style.left = `${Math.round(anchor.left)}px`;
     underline.style.top = `${Math.round(anchor.bottom + 1)}px`;
@@ -69,7 +69,7 @@ export function attachCompositionUnderline({ doc }: CompositionUnderlineOptions)
     render();
   };
   const onCompositionEnd = (event: CompositionEvent) => {
-    if (event.isTrusted && event.target === target) clear();
+    if (event.target === target) clear();
   };
   const onBlur = (event: FocusEvent) => {
     if (event.target === target) clear();

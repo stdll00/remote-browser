@@ -975,6 +975,17 @@ async function runSnapshotDiff(chromePath: string): Promise<void> {
         },
         limits,
       );
+      if (fixture.id === "form" && result.gate.pass) {
+        // Keep the original interaction checks, then exercise a non-navigation rebuild.
+        await waitForFreshMirrorSnapshot(page, gatewayUrl, tab.tab, fixture.marker, snapshots);
+        const choice = interactionFrame(page, fixture).locator("#choice");
+        assert.equal(
+          await choice.evaluate((element) => element.ownerDocument.activeElement === element),
+          true,
+          "select lost keyboard focus during resync",
+        );
+        assert.equal(await choice.inputValue(), interaction.selectedValue);
+      }
       fixtureResults.push(result);
       console.error(
         `P2-DIFF ${fixture.label}: static=${percent(staticResult.diff.score)} post=${percent(postInteraction.diff.score)} ${result.gate.pass ? "PASS" : "FAIL"}`,

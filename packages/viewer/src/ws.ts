@@ -146,6 +146,12 @@ export function connectGateway(
 
   return {
     send(msg) {
+      // A new session may have a different editor. Never replay disconnected edits.
+      if (
+        socket?.readyState !== OPEN &&
+        (msg.t === "value" || msg.t === "text" || msg.t === "ime" || msg.t === "key")
+      )
+        return;
       // Voice data and consent must never survive reconnect or build a delayed audio queue.
       if (
         msg.t === "mic" &&

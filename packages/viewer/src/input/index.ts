@@ -1,5 +1,6 @@
 import type { Replayer } from "@rrweb/replay";
 import type { TabId } from "@mirror/protocol";
+import { watchComposition } from "./composition";
 import { attachChangeCapture } from "./change";
 import { attachDefaultActionContainment } from "./default-actions";
 import { attachFileCapture } from "./files";
@@ -12,6 +13,7 @@ import { attachWheelCapture } from "./wheel";
 import { attachScrollSync, type ScrollFilter } from "../pipeline/scroll";
 
 export interface MirrorInputOptions {
+  onCompositionStart?(): void;
   replayer: Replayer;
   tab: TabId;
   send: SendInput;
@@ -50,7 +52,10 @@ export function attachMirrorInput(options: MirrorInputOptions): () => void {
       attachWheelCapture({ doc, rootDoc, tab: options.tab, getNodeId, send: options.send }),
       attachTouchCapture({ doc, rootDoc, tab: options.tab, getNodeId, send: options.send }),
     );
+    const composition = watchComposition(doc, options.onCompositionStart);
+    cleanups.push(composition.dispose);
     const change = attachChangeCapture({
+      acceptsComposition: composition.accepts,
       doc,
       tab: options.tab,
       getNodeId,
@@ -62,6 +67,7 @@ export function attachMirrorInput(options: MirrorInputOptions): () => void {
       change.dispose,
       attachCompositionUnderline({ doc }),
       attachKeyCapture({
+        acceptsComposition: composition.accepts,
         doc,
         focusRoot: rootDoc,
         tab: options.tab,

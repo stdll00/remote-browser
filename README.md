@@ -5,7 +5,7 @@ your own browser.** Click or type in the local mirror and the real page responds
 The site's JavaScript, cookies and network session stay in remote Chromium.
 
 [Try WebRTC in two tabs](https://stdll00.github.io/remote-browser/) · [Run the comparison](#live-comparison) · [Run the full browser](#quick-start) ·
-[Android, Echo Show & WebRTC](docs/preview.md) ·
+[iPhone & iPad](docs/ios.md) · [Android, Echo Show & WebRTC](docs/preview.md) ·
 [How it works](#how-it-works) · [Configuration](docs/configuration.md) ·
 [Deployment](docs/deployment.md) · [Security](docs/security.md)
 
@@ -24,12 +24,19 @@ comparison. The left pane contains real, selectable text.
 
 ## Quick start
 
-[Download the AMD64 and ARM64 host preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.3) · [Install and verify](docs/containers.md) · [Forward your microphone](docs/microphone.md)
+[Download the AMD64 and ARM64 host preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.4) · [Install and verify](docs/containers.md) · [Forward your microphone](docs/microphone.md)
 
 Run the host on a Windows PC, Mac or Linux machine. Pick **AMD64** for Intel
 or AMD and **ARM64** for Apple silicon. Each archive includes both Docker
 images. Start with `./start.sh` or `.\start.ps1` in PowerShell. Open
 <http://localhost:8080> with the generated password.
+
+**Type with an IME.** Select a remote field and finish converting your text.
+In pixel view, tap **Text**, compose locally and choose **Send text**.
+**Text confirmed on host** means the browser observed the field update.
+It does not confirm that the site saved the form. If confirmation fails,
+check the field before retrying. The viewer keeps the draft and never
+automatically resends it.
 
 **Use a voice app from another device.** Connect through a private HTTPS
 proxy or SSH tunnel. Open the app in the remote tab, choose **Share mic**,
@@ -41,8 +48,7 @@ Web apps in the top-level tab. Muse compatibility is unverified.
 runs a dedicated Chrome on the host PC. Use `check.cmd` to test a WebGPU
 calculation, then `start.cmd` to connect. Expand the RTT indicator to check
 the adapter. Native mode has no Docker isolation. An experimental NVIDIA
-profile is available for Linux containers. Both options require newer builds
-than v0.2.0-alpha.3.
+profile is available for Linux containers.
 
 ### Build from source
 

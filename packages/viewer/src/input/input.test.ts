@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { watchComposition } from "./composition";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeUp, encodeMsg, type Up } from "@mirror/protocol";
 import { attachChangeCapture } from "./change";
@@ -587,7 +588,28 @@ describe("P1 input capture", () => {
     ]);
   });
 
-  it("flushes a value field after composing input stays true without compositionend", () => {
+  it("accepts an untrusted end only once after a matching trusted edit", () => {
+    const doc = new FakeDocument();
+    const input = new FakeElement(45);
+    input.tagName = "INPUT";
+    input.value = "東京";
+    const watcher = watchComposition(doc as unknown as Document);
+    const end = { target: input, isTrusted: false, data: "東京" } as unknown as CompositionEvent;
+    const edit = { target: input, isTrusted: true, isComposing: true, data: "東京" };
+    expect(watcher.accepts(end)).toBe(false);
+    doc.fire("input", edit);
+    expect(watcher.accepts({ ...end, data: "東京駅" })).toBe(false);
+    doc.fire("input", edit);
+    input.value = "東京駅";
+    expect(watcher.accepts(end)).toBe(false);
+    input.value = "東京";
+    doc.fire("input", edit);
+    expect(watcher.accepts(end)).toBe(true);
+    expect(watcher.accepts(end)).toBe(false);
+    watcher.dispose();
+  });
+
+  it("flushes orphan composing input when the keyboard omits both composition events", () => {
     const doc = new FakeDocument();
     const input = new FakeElement(45);
     input.tagName = "INPUT";
@@ -603,7 +625,6 @@ describe("P1 input capture", () => {
       clearTimer: timers.clearTimer,
     });
 
-    doc.fire("compositionstart", { target: input, isTrusted: true, data: "" });
     input.value = "漢";
     doc.fire("input", { target: input, isTrusted: true, isComposing: true });
     input.value = "漢字";
@@ -643,6 +664,10 @@ describe("P1 input capture", () => {
     expect(timers.pending()).toBe(0);
     timers.advance(500);
     expect(sent).toHaveLength(1);
+    input.value = "次";
+    doc.fire("input", { target: input, isTrusted: true, isComposing: true });
+    timers.advance(500);
+    expect(sent.at(-1)).toMatchObject({ t: "value", value: "次" });
     change.dispose();
   });
 
@@ -759,7 +784,7 @@ describe("P1 input capture", () => {
     change.dispose();
   });
 
-  it("resets the idle timer across a legitimate multi-keystroke composing burst", () => {
+  it("waits through long composition pauses and forwards only the committed value", () => {
     const doc = new FakeDocument();
     const input = new FakeElement(50);
     input.tagName = "INPUT";
@@ -787,9 +812,11 @@ describe("P1 input capture", () => {
     doc.fire("input", { target: input, isTrusted: true, isComposing: true });
     timers.advance(499);
     expect(sent).toEqual([]);
-    timers.advance(1);
-
-    expect(sent).toEqual([{ t: "value", commit: false, tab: "T1", nodeId: 50, value: "にほん" }]);
+    timers.advance(1000);
+    expect(sent).toEqual([]);
+    input.value = "日本";
+    doc.fire("compositionend", { target: input, isTrusted: true, data: "日本" });
+    expect(sent).toEqual([{ t: "value", commit: false, tab: "T1", nodeId: 50, value: "日本" }]);
     change.dispose();
   });
 

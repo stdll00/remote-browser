@@ -802,7 +802,19 @@ async function main(): Promise<void> {
     );
     await driver.getByRole("button", { name: "Use pixel view" }).click();
     const firstPx = await waitFor("non-black pixel fallback frame", () => samplePixelView(driver));
-    await delay(500);
+    // A JPEG is always opaque. A transparent sample exposes a blank canvas
+    // between frames, even if the next frame eventually arrives successfully.
+    const blanks = await driver.evaluate(async () => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#mirror-host canvas.px-canvas")!;
+      const ctx = canvas.getContext("2d")!;
+      let empty = 0;
+      for (let i = 0; i < 40; i++) {
+        await new Promise(requestAnimationFrame);
+        if (!canvas.isConnected || ctx.getImageData(0, 0, 1, 1).data[3] !== 255) empty++;
+      }
+      return empty;
+    });
+    assert.equal(blanks, 0, "pixel view cleared between JPEG frames");
     const secondPx = await waitFor("advancing pixel fallback frame", async () => {
       const sample = await samplePixelView(driver);
       return sample !== undefined && sample !== firstPx ? sample : undefined;

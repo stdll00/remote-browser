@@ -279,7 +279,32 @@ body,
   font-size: 11px;
 }
 
+#mirror-host[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+#navigation-error {
+  grid-area: 4 / 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  background: #f8fafc;
+}
+
+#navigation-error button {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 6px;
+  color: white;
+  background: #1d4ed8;
+  cursor: pointer;
+}
+
 #mirror-host {
+  grid-area: 4 / 1;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -752,4 +777,62 @@ body,
   background: #fff1f2;
   color: #881337;
   box-shadow: 0 3px 16px #0f172a33;
+}
+
+#text-composer,
+#text-status {
+  position: fixed;
+  z-index: 40;
+  right: 12px;
+  width: min(340px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 12px;
+  background: #172033;
+  color: white;
+  font: 14px/1.4 system-ui;
+  box-shadow: 0 4px 20px #0004;
+}
+#text-composer {
+  top: min(158px, 26vh);
+  display: grid;
+  gap: 10px;
+}
+#text-draft {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 6px;
+  font: 16px system-ui;
+  resize: vertical;
+}
+#text-composer div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#connection-state #text-composer button {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+#connection-state #text-composer button:last-child {
+  background: #1d4ed8;
+  color: white;
+}
+#connection-state #text-composer button:disabled,
+#text-entry:disabled {
+  opacity: 0.55;
+}
+#text-status {
+  bottom: 48px;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+  padding: 8px 12px;
+}
+#text-status[data-state="unconfirmed"] {
+  background: #9f1239;
+}
+#text-status[data-state="confirmed"] {
+  background: #065f46;
 }

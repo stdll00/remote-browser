@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
+import { imeFixture, testIme } from "./ime-smoke";
 import { micFixture, testMicrophone } from "./mic-smoke";
 import { chromium } from "playwright";
 
@@ -22,7 +23,7 @@ async function main() {
   const fixture = createServer((request, reply) =>
     reply
       .writeHead(200, { "Content-Type": "text/html" })
-      .end(request.url === "/mic" ? micFixture : html),
+      .end(request.url === "/mic" ? micFixture : request.url === "/ime" ? imeFixture : html),
   );
   const app = "http://127.0.0.1:" + (await bind(fixture));
   const reservation = createServer();
@@ -58,6 +59,10 @@ async function main() {
         isMobile: true,
       });
       page.setDefaultTimeout(15000);
+      let connections = 0;
+      page.on("websocket", () => {
+        connections++;
+      });
       let acknowledged = false;
       let audioPackets = 0;
       page.on("websocket", (ws) =>
@@ -81,12 +86,22 @@ async function main() {
       await page.locator('#connection-state[data-state="open"]').waitFor();
       await waitForViewport();
       const address = page.getByRole("textbox", { name: "Address" });
+      // A refused connection should keep the session and allow another navigation.
+      await address.fill("http://127.0.0.1:1/");
+      await address.press("Enter");
+      await page.locator("#navigation-error").waitFor();
       await address.fill(app);
       await address.press("Enter");
       const frame = page.frameLocator("#mirror-host iframe");
       await frame.locator("#japan").waitFor();
+      assert.equal(await page.locator("#navigation-error").count(), 0);
+      assert.equal(connections, 1);
       for (const [width, height] of [
         [1280, 800],
+        // iPad Air landscape, portrait, and a narrow multitasking window.
+        [1180, 820],
+        [820, 1180],
+        [375, 820],
         [960, 600],
         [640, 400],
         [390, 780],
@@ -110,6 +125,8 @@ async function main() {
           "#urlbar input",
           "#urlbar button",
           "#connection-state button",
+          "#text-entry",
+          ".session-tools > button:last-child",
         ]) {
           const box = await page.locator(target).first().boundingBox();
           assert(
@@ -117,12 +134,13 @@ async function main() {
             target,
           );
         }
-        const place = width === 1280 || width === 640 ? "italy" : "japan";
+        const place = [1280, 820, 960, 390].includes(width) ? "italy" : "japan";
         await frame.locator("#" + place).tap();
         await frame.locator("#" + place + '[aria-pressed="true"]').waitFor();
         console.log("Touch input confirmed at " + width + "×" + height);
       }
       await testMicrophone(page, app, () => audioPackets);
+      await testIme(page, app);
     } finally {
       await browser.close();
     }

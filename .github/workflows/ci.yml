@@ -79,6 +79,44 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
+  ios:
+    name: iOS Simulator
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: command -v xcodegen || brew install xcodegen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+      - name: Build and verify unsigned iPhone and iPad IPA
+        run: bash ios/build.sh --ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-device-unsigned
+          path: |
+            scripts/out/ios/RemoteBrowser-unsigned.ipa
+            scripts/out/ios/RemoteBrowser-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
+      - name: Validate HTTPS origins and launch in iPhone and iPad Simulators
+        run: |
+          if ! bash ios/build.sh --smoke >"$RUNNER_TEMP/build.log" 2>&1; then
+            tail -80 "$RUNNER_TEMP/build.log"
+            grep -Ei "error:|failed|exception|precondition|not found|invalid" "$RUNNER_TEMP/build.log" | head -8 | sed 's/^/::error::/' || true
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: |
+            scripts/out/ios/RemoteBrowser-Simulator.zip
+            scripts/out/ios/connection.png
+            scripts/out/ios/connection-ipad.png
+          if-no-files-found: error
+          retention-days: 30
+
   gpu-package:
     name: Package Windows GPU host
     runs-on: ubuntu-24.04
@@ -167,8 +205,8 @@ jobs:
 
   # Keep a single required status for branch protection while exposing each result.
   quality:
-    needs: [check, hosts, windows]
+    needs: [check, hosts, windows, ios]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - run: test "${{ needs.check.result }}" = success && test "${{ needs.hosts.result }}" = success && test "${{ needs.windows.result }}" = success
+      - run: test "${{ needs.check.result }}" = success && test "${{ needs.hosts.result }}" = success && test "${{ needs.windows.result }}" = success && test "${{ needs.ios.result }}" = success
