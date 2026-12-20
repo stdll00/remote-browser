@@ -131,9 +131,11 @@ describe("asset fetch lanes", () => {
 
   it("honors the operator proxy and no_proxy for direct image and range requests", async () => {
     const origin = createServer((_req, res) => res.end("origin"));
+    const received = vi.fn();
     const proxy = createServer((req, res) => {
+      received(req.url, req.headers.range);
       res.writeHead(206, { connection: "close" });
-      res.end(`${req.url} ${req.headers.range}`);
+      res.end("partial");
     });
     const bind = async (server: typeof origin) => {
       server.listen(0, "127.0.0.1");
@@ -157,7 +159,8 @@ describe("asset fetch lanes", () => {
         });
       const request = { ref: { ...ref, url }, range: "bytes=0-9" };
       const proxied = await makeFetcher().fetch(request);
-      expect(await readBody(proxied.body)).toBe(url + " bytes=0-9");
+      expect(await readBody(proxied.body)).toBe("partial");
+      expect(received).toHaveBeenCalledWith(url, "bytes=0-9");
       vi.stubEnv("no_proxy", "127.0.0.1");
       const local = await makeFetcher().fetch({ ref: request.ref });
       expect(await readBody(local.body)).toBe("origin");

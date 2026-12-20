@@ -58,9 +58,21 @@ export async function checkLiveViews(page: Page, output: string) {
           });
         });
       }
-      step = "DOM capture";
       // A bounded window for lazy images and child frames, even on continuously updating sites.
       await page.waitForTimeout(4500);
+      step = "stylesheet loading";
+      await page.waitForFunction(() => {
+        const doc =
+          document.querySelector<HTMLIFrameElement>("#mirror-host iframe")?.contentDocument;
+        if (!doc?.body || !doc.defaultView) return false;
+        const links = doc.querySelectorAll<HTMLLinkElement>(
+          'link[rel~="stylesheet"]:not([disabled])',
+        );
+        return [...links].every(
+          (link) => link.sheet || (link.media && !doc.defaultView!.matchMedia(link.media).matches),
+        );
+      });
+      step = "DOM capture";
       await page.screenshot({ path: join(output, id + "-dom.png") });
       step = "first pixel frame";
       await page.getByRole("button", { name: "Use pixel view" }).click();
