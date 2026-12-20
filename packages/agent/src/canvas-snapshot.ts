@@ -13,16 +13,22 @@ export function canStartCanvasSnapshotWorker(scope: typeof globalThis = globalTh
     return false;
   }
 
-  const url = scope.URL.createObjectURL(
-    new scope.Blob([""], { type: "text/javascript;charset=utf-8" }),
-  );
   try {
-    const worker = new scope.Worker(url);
-    worker.terminate();
-    return true;
+    // Chromium can terminate the renderer during blob registration in a
+    // cross-origin child. Check the top window before creating even the
+    // probe URL. A nested frame may have a same-origin immediate parent.
+    if (scope.top?.origin !== scope.origin) return false;
+    const url = scope.URL.createObjectURL(
+      new scope.Blob([""], { type: "text/javascript;charset=utf-8" }),
+    );
+    try {
+      const worker = new scope.Worker(url);
+      worker.terminate();
+      return true;
+    } finally {
+      scope.URL.revokeObjectURL(url);
+    }
   } catch {
     return false;
-  } finally {
-    scope.URL.revokeObjectURL(url);
   }
 }
