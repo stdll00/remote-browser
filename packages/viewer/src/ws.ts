@@ -29,7 +29,7 @@ export interface GatewaySocketOptions {
   onProtocolError?(error: Error): void;
   reconnectDelayMs?: number;
   socketFactory?(url: string): WebSocketLike;
-  /** Recurring application-level WebSocket ping/pong RTT. */
+  /** Application-level ping/pong RTT on open and at each interval thereafter. */
   onRttSample?(rttMs: number): void;
   rttIntervalMs?: number;
   now?: () => number;
@@ -37,6 +37,9 @@ export interface GatewaySocketOptions {
 
 const OPEN = 1;
 export const RTT_INTERVAL_MS = 5_000;
+// Let the initial snapshot finish painting before sampling again, well within
+// the gateway's 300 ms viewport debounce. Replay never waits on either probe.
+const STARTUP_RECHECK_MS = 50;
 
 export function connectGateway(
   url: string,
@@ -55,6 +58,7 @@ export function connectGateway(
   let socket: WebSocketLike | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let rttTimer: ReturnType<typeof setInterval> | null = null;
+  let startupTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
   let hasOpened = false;
   let nextPingId = 1;
@@ -64,6 +68,8 @@ export function connectGateway(
   const stopRtt = () => {
     if (rttTimer !== null) clearInterval(rttTimer);
     rttTimer = null;
+    if (startupTimer !== null) clearTimeout(startupTimer);
+    startupTimer = null;
     pendingPings.clear();
   };
 
@@ -85,6 +91,7 @@ export function connectGateway(
     notify("connecting");
     const current = makeSocket(url);
     socket = current;
+    const openingPingId = nextPingId;
 
     current.onopen = () => {
       if (disposed || current !== socket) return;
@@ -95,6 +102,9 @@ export function connectGateway(
         current.send(encodeMsg(pending.shift()!));
       }
       stopRtt();
+      // rrweb fixes its live baseline when applying the viewport snapshot. Probe now
+      // so the first interactive replay can use the measured RTT without waiting for a resize.
+      ping();
       rttTimer = setInterval(ping, rttIntervalMs);
     };
 
@@ -107,6 +117,11 @@ export function connectGateway(
           if (sentTs !== undefined && sentTs === message.sentTs) {
             pendingPings.delete(message.id);
             options.onRttSample?.(Math.max(0, now() - message.sentTs));
+            if (message.id === openingPingId && !disposed) {
+              startupTimer = setTimeout(() => {
+                if (nextPingId === openingPingId + 1) ping();
+              }, STARTUP_RECHECK_MS);
+            }
           }
         }
         onDown(message);

@@ -46,6 +46,7 @@
     "test:gpu": "pnpm --filter @mirror/gateway exec tsx src/browser/gpu.accept.ts",
     "gpu:check": "pnpm build && node scripts/native-gpu.mjs --check",
     "host:gpu": "pnpm build && node scripts/native-gpu.mjs",
+    "bench:startup": "pnpm demo:build && tsx scripts/bench-startup.ts",
     "bench:gateway": "tsx packages/gateway/src/ws/bench.ts",
     "demo:build": "pnpm --filter @mirror/agent build && pnpm --filter @mirror/viewer exec vite build demo --outDir ../../../scripts/out/demo --emptyOutDir",
     "demo": "pnpm demo:build && tsx packages/gateway/demo/start.ts",
