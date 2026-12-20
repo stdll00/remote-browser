@@ -8,7 +8,7 @@
  * Content-Type is copied only from response headers. No URL-based inference happens here.
  */
 import { Readable } from "node:stream";
-import { request as undiciRequest } from "undici";
+import { EnvHttpProxyAgent, request as undiciRequest } from "undici";
 
 import type { CdpSend } from "../types";
 import type { AssetRef } from "./token";
@@ -74,7 +74,7 @@ interface IoReadResult {
 }
 
 export function createAssetFetcher(deps: AssetFetcherDeps): AssetFetcher {
-  const directRequest = deps.directRequest ?? defaultDirectRequest;
+  const directRequest = deps.directRequest ?? createDirectRequest();
 
   return {
     async fetch(request) {
@@ -265,18 +265,25 @@ async function fetchDirect(
   };
 }
 
-async function defaultDirectRequest(
-  url: string,
-  options: { headers: Record<string, string> },
-): Promise<DirectResponse> {
-  const response = await undiciRequest(url, {
-    method: "GET",
-    headers: options.headers,
-  });
-  return {
-    statusCode: response.statusCode,
-    headers: response.headers,
-    body: response.body,
+function createDirectRequest(): DirectRequest {
+  // CDP uses the browser's networking stack. Range requests and fallback
+  // fetches use Node, which otherwise ignores the deployment's proxy env.
+  const env = process.env;
+  const dispatcher =
+    env.http_proxy || env.HTTP_PROXY || env.https_proxy || env.HTTPS_PROXY
+      ? new EnvHttpProxyAgent()
+      : undefined;
+  return async (url, options) => {
+    const response = await undiciRequest(url, {
+      method: "GET",
+      headers: options.headers,
+      dispatcher,
+    });
+    return {
+      statusCode: response.statusCode,
+      headers: response.headers,
+      body: response.body,
+    };
   };
 }
 

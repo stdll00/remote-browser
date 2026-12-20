@@ -15,6 +15,7 @@ import type {
   preHandlerHookHandler,
 } from "fastify";
 import { lookup as dnsLookup } from "node:dns/promises";
+import { validateHeaderValue } from "node:http";
 import { isIP } from "node:net";
 
 import type { AssetCache, CachedAsset } from "./cache";
@@ -210,7 +211,24 @@ function applyResponse(
 ): void {
   reply.code(statusCode);
   for (const [name, value] of Object.entries(headers)) {
-    if (!HOP_BY_HOP_HEADERS.has(name.toLowerCase())) reply.header(name, value);
+    const field = name.toLowerCase();
+    if (!ASSET_HEADERS.has(field)) continue;
+    // CDP folds repeated fields into a single string separated by LF. Combine
+    // only list-valued fields. Never pass a raw line break to Node's socket.
+    const parts = Array.isArray(value) ? value : [value];
+    const normalized = LIST_HEADERS.has(field)
+      ? parts.flatMap((part) => part.split(/\r?\n/)).join(", ")
+      : parts.length === 1
+        ? parts[0]
+        : undefined;
+    if (normalized === undefined) continue;
+    try {
+      validateHeaderValue(field, normalized);
+    } catch {
+      // Invalid metadata must not turn an otherwise valid asset into HTTP 500.
+      continue;
+    }
+    reply.header(field, normalized);
   }
   // Font bytes are content-addressed by their sealed source URL and can be retained by the
   // browser. Determine this only from the upstream Content-Type; never sniff the token URL.
@@ -239,19 +257,26 @@ function isFontContentType(value: string | undefined): boolean {
   );
 }
 
-const HOP_BY_HOP_HEADERS = new Set([
-  // Upstream origin controls must not control the gateway origin.
-  "set-cookie",
-  "clear-site-data",
-  "alt-svc",
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
+// Only the representation and its cache/range metadata belong to the viewer.
+// Cookies, preload hints and origin-wide policy headers belong to the host.
+const LIST_HEADERS = new Set([
+  "accept-ranges",
+  "cache-control",
+  "content-encoding",
+  "content-language",
+  "vary",
+]);
+const ASSET_HEADERS = new Set([
+  ...LIST_HEADERS,
+  "age",
+  "content-disposition",
+  "content-length",
+  "content-range",
+  "content-type",
+  "etag",
+  "expires",
+  "last-modified",
+  "retry-after",
 ]);
 
 function assetCacheKey(ref: AssetRef): string {

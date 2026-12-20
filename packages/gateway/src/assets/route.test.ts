@@ -82,6 +82,61 @@ describe("asset route policy boundary", () => {
     await app.close();
   });
 
+  it("serves an image with repeated CDP headers on the network and from cache", async () => {
+    const app = Fastify();
+    const serverKey = randomBytes(32);
+    const fetch = vi.fn<AssetFetcher["fetch"]>(async () => ({
+      statusCode: 200,
+      headers: {
+        "content-type": "image/webp",
+        "x-goog-hash": "crc32c=aaaa\nmd5=bbbb",
+        "cache-control": "private\nmax-age=120",
+        etag: '"frame-1"',
+        "set-cookie": "not-for-the-viewer=1",
+        "content-security-policy": "default-src 'none'",
+        "content-disposition": "inline\r\ninvalid",
+        link: "</app.js>; rel=preload; as=script",
+      },
+      body: Readable.from(["asset-body"]),
+      lane: "cdp",
+    }));
+    const dir = await mkdtemp(join(tmpdir(), "mirror-asset-header-test-"));
+    dirs.push(dir);
+    registerAssetRoutes(app, {
+      serverKey,
+      cache: createAssetCache(dir),
+      fetcher: { fetch },
+      lookup: async () => [{ address: "203.0.113.8", family: 4 }],
+    });
+    const token = sealAssetToken(
+      { url: "https://public.example/image", sessionId: "s", tabId: "t" },
+      serverKey,
+    );
+    // Injected requests can miss Node's socket-level header checks.
+    const base = await app.listen({ host: "127.0.0.1", port: 0 });
+    try {
+      for (let i = 0; i < 2; i++) {
+        const response = await globalThis.fetch(base + "/s/s/a/" + token);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe("asset-body");
+        expect(response.headers.get("content-type")).toBe("image/webp");
+        expect(response.headers.get("cache-control")).toBe("private, max-age=120");
+        expect(response.headers.get("etag")).toBe('"frame-1"');
+        for (const name of [
+          "x-goog-hash",
+          "link",
+          "set-cookie",
+          "content-disposition",
+          "content-security-policy",
+        ])
+          expect(response.headers.has(name)).toBe(false);
+      }
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      await app.close();
+    }
+  });
+
   it("serves a full response from the content cache on the next request", async () => {
     const app = Fastify();
     const serverKey = randomBytes(32);

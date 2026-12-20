@@ -24,6 +24,7 @@ type UnknownRecord = Record<string, unknown>;
 
 const NODE_ELEMENT = 2;
 const NODE_TEXT = 3;
+const SVG_RESOURCES = new Set(["use", "image", "feimage"]);
 const DIRECT_URL_ATTRIBUTES = new Set(["src", "poster", "xlink:href"]);
 // Cross-origin stylesheets are opaque to rrweb. Their <link> survives the snapshot,
 // so route the resource through the same session as the images referenced by its CSS.
@@ -297,12 +298,28 @@ function rewriteAttributes(
       tag === "link" &&
       lowerName === "href" &&
       (value.rel === undefined || (typeof value.rel === "string" && RESOURCE_LINK.test(value.rel)));
-    if ((DIRECT_URL_ATTRIBUTES.has(lowerName) || linkedResource) && typeof original === "string") {
-      rewritten = rewriteUrlPreservingSpace(
-        original,
-        (url) => proxyUrl(url, key, ctx),
-        ctx.baseUrl,
-      );
+    const svgResource =
+      tag !== undefined &&
+      SVG_RESOURCES.has(tag) &&
+      (lowerName === "href" || lowerName === "xlink:href");
+    if (
+      (DIRECT_URL_ATTRIBUTES.has(lowerName) || linkedResource || svgResource) &&
+      typeof original === "string"
+    ) {
+      // rrweb can expand a local <use href="#id"> against the original document.
+      const local =
+        svgResource && original.includes("#") && ctx.baseUrl
+          ? absoluteUrl(original, ctx.baseUrl)
+          : null;
+      if (local && local.split("#", 1)[0] === ctx.baseUrl?.split("#", 1)[0]) {
+        rewritten = local.slice(local.indexOf("#"));
+      } else {
+        rewritten = rewriteUrlPreservingSpace(
+          original,
+          (url) => proxyUrl(url, key, ctx),
+          ctx.baseUrl,
+        );
+      }
     } else if (lowerName === "srcset" && typeof original === "string") {
       rewritten = rewriteSrcset(original, (url) => proxyUrl(url, key, ctx), ctx.baseUrl);
     } else if (lowerName === "style") {
@@ -521,7 +538,17 @@ function addResolvedReplacement(
   const url = absoluteUrl(candidate, baseUrl);
   if (url === null) return;
   if (!/^(https?:|blob:)/i.test(url)) return;
-  replacements.push({ start, end, value: rewrite(url) });
+  // The browser selects an SVG symbol locally. Only the file URL belongs
+  // in the asset token, so different symbols reuse the same HTTP cache key.
+  const hash = url.indexOf("#");
+  const resource = hash < 0 ? url : url.slice(0, hash);
+  const fragment =
+    hash < 0
+      ? ""
+      : url
+          .slice(hash)
+          .replace(/['()\\]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase());
+  replacements.push({ start, end, value: rewrite(resource) + fragment });
 }
 
 function rewriteUrlPreservingSpace(

@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
@@ -125,6 +127,47 @@ describe("asset fetch lanes", () => {
       "Network.getCookies",
       "Browser.getVersion",
     ]);
+  });
+
+  it("honors the operator proxy and no_proxy for direct image and range requests", async () => {
+    const origin = createServer((_req, res) => res.end("origin"));
+    const proxy = createServer((req, res) => {
+      res.writeHead(206, { connection: "close" });
+      res.end(`${req.url} ${req.headers.range}`);
+    });
+    const bind = async (server: typeof origin) => {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("No port");
+      return `http://127.0.0.1:${address.port}`;
+    };
+    try {
+      const url = (await bind(origin)) + "/image";
+      vi.stubEnv("http_proxy", await bind(proxy));
+      vi.stubEnv("no_proxy", "");
+      const makeFetcher = () =>
+        createAssetFetcher({
+          send: async (_session, method) => {
+            if (method === "Network.getCookies") return { cookies: [] };
+            throw new Error("CDP unavailable");
+          },
+          sessionFor: () => "cdp",
+          userAgentFor: () => "Browser UA",
+        });
+      const request = { ref: { ...ref, url }, range: "bytes=0-9" };
+      const proxied = await makeFetcher().fetch(request);
+      expect(await readBody(proxied.body)).toBe(url + " bytes=0-9");
+      vi.stubEnv("no_proxy", "127.0.0.1");
+      const local = await makeFetcher().fetch({ ref: request.ref });
+      expect(await readBody(local.body)).toBe("origin");
+    } finally {
+      vi.unstubAllEnvs();
+      origin.closeAllConnections();
+      proxy.closeAllConnections();
+      origin.close();
+      proxy.close();
+    }
   });
 
   it("streams decoded CDP chunks without stale upstream encoding or length headers", async () => {
