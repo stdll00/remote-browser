@@ -214,13 +214,20 @@ function resolveNode(address: NodeAddress, root: Node): Node | null {
 
 function isEditable(element: Element): element is HTMLElement {
   const tag = element.tagName.toLowerCase();
-  return tag === "input" || tag === "textarea" || (element as HTMLElement).isContentEditable;
+  return (
+    tag === "input" ||
+    tag === "textarea" ||
+    tag === "select" ||
+    (element as HTMLElement).isContentEditable
+  );
 }
 
 function captureSelection(
   document: Document,
   active: HTMLElement,
 ): InputSelection | RangeSelection | null {
+  // Only restore keyboard focus for a select. The new snapshot owns its selected options.
+  if (active.tagName.toLowerCase() === "select") return null;
   if ("selectionStart" in active && "selectionEnd" in active) {
     const field = active as HTMLInputElement | HTMLTextAreaElement;
     if (field.selectionStart === null || field.selectionEnd === null) return null;

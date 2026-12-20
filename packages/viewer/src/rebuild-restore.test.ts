@@ -147,6 +147,23 @@ describe("synthetic rrweb rebuild interaction restore", () => {
     ]);
   });
 
+  it("keeps a focused select across a resync", () => {
+    const before = editableDocument();
+    const choice = new FakeElement(before.document, "SELECT", "choice");
+    before.scroller.append(choice);
+    choice.focus();
+    const iframe = { contentDocument: before.document } as unknown as HTMLIFrameElement;
+    const hooks = createRebuildRestoreHooks();
+    const restorePoint = hooks.capture(iframe);
+
+    const after = editableDocument();
+    const rebuilt = new FakeElement(after.document, "SELECT", "choice");
+    after.scroller.append(rebuilt);
+    Object.assign(iframe, { contentDocument: after.document });
+    hooks.restore(iframe, restorePoint);
+    expect(after.document.activeElement).toBe(rebuilt);
+  });
+
   it("restores focus, caret, and scroll in a nested same-origin document", () => {
     const before = framedEditableDocument();
     before.root.defaultView.scrollTo({ left: 3, top: 7 });
