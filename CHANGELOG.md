@@ -2,7 +2,12 @@
 
 Notable changes to Remote Browser are recorded here.
 
-## [Unreleased]
+## [0.2.0-alpha.4] - 2026-12-20
+
+- Add an iPhone and iPad viewer for private HTTPS gateways, a Simulator archive and an unsigned arm64 device IPA.
+- Wait for IME conversion to finish, show host acknowledgement and retain unconfirmed drafts in the Text panel.
+- Keep the last pixel frame visible during updates and restore form focus after a mirror rebuild.
+- Improve first response time, external stylesheet replay, navigation recovery and scrolling.
 
 - Check WebGPU compute in the host browser and show the startup result in viewer diagnostics.
 - Package a loopback-only Windows x64 host for native Chrome and add an optional NVIDIA profile for Docker.
