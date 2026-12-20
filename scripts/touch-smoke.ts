@@ -97,6 +97,10 @@ async function main() {
       assert.equal(connections, 1);
       for (const [width, height] of [
         [1280, 800],
+        // iPad Air landscape, portrait, and a narrow multitasking window.
+        [1180, 820],
+        [820, 1180],
+        [375, 820],
         [960, 600],
         [640, 400],
         [390, 780],
@@ -120,6 +124,7 @@ async function main() {
           "#urlbar input",
           "#urlbar button",
           "#connection-state button",
+          ".session-tools > button:last-child",
         ]) {
           const box = await page.locator(target).first().boundingBox();
           assert(
@@ -127,7 +132,7 @@ async function main() {
             target,
           );
         }
-        const place = width === 1280 || width === 640 ? "italy" : "japan";
+        const place = [1280, 820, 960, 390].includes(width) ? "italy" : "japan";
         await frame.locator("#" + place).tap();
         await frame.locator("#" + place + '[aria-pressed="true"]').waitFor();
         console.log("Touch input confirmed at " + width + "×" + height);
