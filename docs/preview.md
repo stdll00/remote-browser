@@ -1,11 +1,11 @@
-# Remote Browser 0.2.0-alpha.4
+# Remote Browser 0.2.0-alpha.5
 
-[Download the preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.4)
+[Download the preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.5)
 
 ## Android
 
 Use Android 8.0 or later with an up-to-date Android System WebView. Download
-`remote-browser-0.2.0-alpha.4.apk` and `SHA256SUMS` from the same release.
+`remote-browser-0.2.0-alpha.5.apk` and `SHA256SUMS` from the same release.
 Check the APK with `sha256sum --check --ignore-missing SHA256SUMS` in the download
 directory. Install the preview only from a source you trust.
 
@@ -42,7 +42,7 @@ tested on a physical device. A device may suspend Silk or close a background tab
 ## WebRTC postcard playground
 
 [Open the live playground](https://stdll00.github.io/remote-browser/).
-To run locally, extract `postcard-webrtc-0.2.0-alpha.4.zip` and serve the directory on HTTPS
+To run locally, extract `postcard-webrtc-0.2.0-alpha.5.zip` and serve the directory on HTTPS
 or run `python3 -m http.server 8081 --bind 127.0.0.1` inside it and open
 <http://127.0.0.1:8081/>. No gateway is required.
 
@@ -77,7 +77,7 @@ pnpm package:preview
 ```
 
 The last command runs the Java URL-policy tests, builds and verifies the APK,
-and stages the APK, static demo and checksums in `scripts/out/preview-0.2.0-alpha.4`.
+and stages the APK, static demo and checksums in `scripts/out/preview-0.2.0-alpha.5`.
 For a subsequent prerelease, bump the package version and Android version code,
 update the changelog and follow the [release checklist](release-checklist.md).
 

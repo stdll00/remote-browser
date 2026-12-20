@@ -13,7 +13,7 @@ In **Settings → System → Display → Graphics**, select the Chrome executabl
 **High performance** if Windows has both integrated and discrete graphics. Restart the host
 after changing the preference. Chrome and Windows decide which device to use.
 
-1. Download `windows-gpu.zip` and its `.sha256` file from the [preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.4).
+1. Download `windows-gpu.zip` and its `.sha256` file from the [preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.5).
    Verify the ZIP in PowerShell. The included Node.js runtime removes the need for a local Node installation.
 
 ```powershell
