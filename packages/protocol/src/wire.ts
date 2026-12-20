@@ -77,7 +77,15 @@ export type Down =
   /** Application-level RTT echo; browser JS cannot observe WebSocket control-frame pong timing. */
   | { t: "pong"; id: number; sentTs: number; serverTs: number }
   | { t: "tabs"; tabs: TabMeta[] }
-  | { t: "chrome"; tab: TabId; url: string; loading: boolean; canBack: boolean; canFwd: boolean }
+  | {
+      t: "chrome";
+      tab: TabId;
+      url: string;
+      unreachable?: boolean;
+      loading: boolean;
+      canBack: boolean;
+      canFwd: boolean;
+    }
   /** data = [Meta, FullSnapshot]; seq = the snapshot's seq; opens `epoch`. */
   | {
       t: "snapshot";

@@ -37,6 +37,7 @@ interface PageState {
   mainFrameId?: string;
   url: string;
   loading: boolean;
+  unreachable?: boolean;
   canBack: boolean;
   canFwd: boolean;
   queue: Promise<void>;
@@ -102,6 +103,7 @@ async function navigateHistory(send: CdpSend, sessionId: string, offset: -1 | 1)
 export function createNavHandler(
   send: CdpSend,
   resolveSession: SessionResolver = (tabId) => tabId,
+  onUnreachable?: (sessionId: string, url: string) => void,
 ): (msg: NavMsg) => Promise<void> {
   return async (msg) => {
     const sessionId = resolveSession(msg.tab);
@@ -109,10 +111,13 @@ export function createNavHandler(
 
     switch (msg.action) {
       case "go": {
-        const result = (await send(sessionId, "Page.navigate", {
-          url: normalizeNavigationUrl(msg.url ?? ""),
-        })) as { errorText?: unknown } | undefined;
+        const url = normalizeNavigationUrl(msg.url ?? "");
+        const result = (await send(sessionId, "Page.navigate", { url })) as
+          { errorText?: unknown; isDownload?: boolean } | undefined;
+        // A second navigation or a download can cancel the first one without an error page.
+        if (result?.isDownload || result?.errorText === "net::ERR_ABORTED") return;
         if (typeof result?.errorText === "string" && result.errorText !== "") {
+          if (onUnreachable) return onUnreachable(sessionId, url);
           throw new Error(`Page.navigate failed: ${result.errorText}`);
         }
         return;
@@ -161,6 +166,7 @@ export function createNavigationController(
       tab: state.target.targetId,
       url: state.url,
       loading: state.loading,
+      ...(state.unreachable ? { unreachable: true } : {}),
       canBack: state.canBack,
       canFwd: state.canFwd,
     });
@@ -192,8 +198,9 @@ export function createNavigationController(
       if (state === undefined || event.frame.parentId !== undefined) return;
       enqueue(state, async () => {
         state.mainFrameId = event.frame.id;
-        state.url = frameUrl(event.frame);
-        state.loading = true;
+        state.unreachable = !!event.frame.unreachableUrl;
+        state.url = event.frame.unreachableUrl || frameUrl(event.frame);
+        state.loading = !state.unreachable;
         await refreshHistory(state).catch(() => undefined);
         emitState(state);
       });
@@ -217,7 +224,7 @@ export function createNavigationController(
       }
       enqueue(state, async () => {
         if (event.frameId !== state.mainFrameId) return;
-        state.loading = event.name === "init";
+        state.loading = !state.unreachable && event.name === "init";
         await refreshHistory(state).catch(() => undefined);
         emitState(state);
       });
@@ -260,7 +267,19 @@ export function createNavigationController(
     });
   });
 
-  const handle = createNavHandler(browser.send, (tabId) => pagesByTab.get(tabId)?.target.sessionId);
+  const handle = createNavHandler(
+    browser.send,
+    (tabId) => pagesByTab.get(tabId)?.target.sessionId,
+    (sessionId, url) => {
+      // A failed document load is a tab state, not a WebSocket protocol failure.
+      const state = pagesBySession.get(sessionId);
+      if (!state) return;
+      state.url = url;
+      state.loading = false;
+      state.unreachable = true;
+      emitState(state);
+    },
+  );
   return {
     handle,
     dispose() {

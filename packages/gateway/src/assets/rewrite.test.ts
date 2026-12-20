@@ -437,6 +437,47 @@ describe("rrweb RewriteStage", () => {
     });
   });
 
+  it("proxies external stylesheets, icons and later href updates without rewriting navigation", () => {
+    const stage = createRewriteStage(KEY);
+    const link = (id: number, rel: string) => ({
+      id,
+      type: 2,
+      tagName: "link",
+      attributes: { rel, href: "https://cdn.example/" + id },
+    });
+    const snapshot = stage(
+      fullSnapshot({
+        type: 0,
+        childNodes: [
+          link(1, "StyleSheet"),
+          link(2, "shortcut icon"),
+          link(3, "canonical"),
+          link(4, "alternate"),
+        ],
+      }),
+      CTX,
+    );
+    const nodes = (snapshot.data as unknown as { node: { childNodes: ReturnType<typeof link>[] } })
+      .node.childNodes;
+    expect(proxiedRef(nodes[0]!.attributes.href).url).toBe("https://cdn.example/1");
+    expect(proxiedRef(nodes[1]!.attributes.href).url).toBe("https://cdn.example/2");
+    expect(nodes[2]!.attributes.href).toBe("https://cdn.example/3");
+    expect(nodes[3]!.attributes.href).toBe("https://cdn.example/4");
+    const next = stage(
+      event({
+        type: EventType.IncrementalSnapshot,
+        data: {
+          source: IncrementalSource.Mutation,
+          attributes: [{ id: 1, attributes: { href: "https://cdn.example/next.css" } }],
+        },
+      }),
+      CTX,
+    );
+    const changes = (next.data as unknown as { attributes: { attributes: { href: string } }[] })
+      .attributes;
+    expect(proxiedRef(changes[0]!.attributes.href).url).toBe("https://cdn.example/next.css");
+  });
+
   it("returns an event by identity when it contains no target URL fields", () => {
     const original = fullSnapshot({
       type: 2,

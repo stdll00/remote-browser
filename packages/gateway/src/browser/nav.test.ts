@@ -182,6 +182,32 @@ async function waitForMessages(messages: ChromeMsg[], count: number): Promise<vo
 }
 
 describe("createNavigationController", () => {
+  it("reports an unreachable page without rejecting the viewer command or marking cancelled loads", async () => {
+    const browser = new MockBrowser();
+    const messages: ChromeMsg[] = [];
+    let errorText = "net::ERR_ABORTED";
+    const send = browser.send;
+    Object.assign(browser, {
+      send: async (session: string, method: string, params: Record<string, unknown>) =>
+        method === "Page.navigate" ? { errorText } : send(session, method, params),
+    });
+    const controller = createNavigationController(browser, (msg) => messages.push(msg));
+    browser.attach({ targetId: "tab-1", sessionId: "session-1", type: "page" });
+    await waitForMessages(messages, 1);
+    const command = {
+      t: "nav" as const,
+      tab: "tab-1",
+      action: "go" as const,
+      url: "https://unavailable.example/",
+    };
+    await controller.handle(command);
+    expect(messages).toHaveLength(1);
+    errorText = "net::ERR_CONNECTION_REFUSED";
+    await controller.handle(command);
+    expect(messages.at(-1)).toMatchObject({ url: command.url, unreachable: true, loading: false });
+    controller.dispose();
+  });
+
   it("emits redirect and SPA chrome updates with live history flags and loading state", async () => {
     const browser = new MockBrowser();
     const messages: ChromeMsg[] = [];

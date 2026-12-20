@@ -7,7 +7,7 @@
  *
  * Rewrites, in FullSnapshot AND mutation events (attribute mutations + added-node subtrees):
  * - attributes: src, srcset (REAL srcset parsing — commas inside URLs), poster, xlink:href,
- *   inline style
+ *   inline style, and stylesheet/icon link href
  * - stylesheet text: url() in all three quote forms, @import
  * - data: URLs pass through untouched
  * Rewritten form: /s/<sid>/a/<token>, token = AES-256-GCM of {url, sessionId, tabId}.
@@ -25,6 +25,9 @@ type UnknownRecord = Record<string, unknown>;
 const NODE_ELEMENT = 2;
 const NODE_TEXT = 3;
 const DIRECT_URL_ATTRIBUTES = new Set(["src", "poster", "xlink:href"]);
+// Cross-origin stylesheets are opaque to rrweb. Their <link> survives the snapshot,
+// so route the resource through the same session as the images referenced by its CSS.
+const RESOURCE_LINK = /(?:^|\s)(?:stylesheet|icon|apple-touch-icon(?:-precomposed)?)(?:\s|$)/i;
 const CSS_WHITESPACE = /[\t\n\f\r ]/;
 const IDENT_CHAR = /[A-Za-z0-9_-]/;
 
@@ -290,7 +293,11 @@ function rewriteAttributes(
     )
       continue;
     let rewritten: unknown = original;
-    if (DIRECT_URL_ATTRIBUTES.has(lowerName) && typeof original === "string") {
+    const linkedResource =
+      tag === "link" &&
+      lowerName === "href" &&
+      (value.rel === undefined || (typeof value.rel === "string" && RESOURCE_LINK.test(value.rel)));
+    if ((DIRECT_URL_ATTRIBUTES.has(lowerName) || linkedResource) && typeof original === "string") {
       rewritten = rewriteUrlPreservingSpace(
         original,
         (url) => proxyUrl(url, key, ctx),

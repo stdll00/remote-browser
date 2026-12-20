@@ -58,6 +58,10 @@ async function main() {
         isMobile: true,
       });
       page.setDefaultTimeout(15000);
+      let connections = 0;
+      page.on("websocket", () => {
+        connections++;
+      });
       let acknowledged = false;
       let audioPackets = 0;
       page.on("websocket", (ws) =>
@@ -81,10 +85,16 @@ async function main() {
       await page.locator('#connection-state[data-state="open"]').waitFor();
       await waitForViewport();
       const address = page.getByRole("textbox", { name: "Address" });
+      // A refused connection should keep the session and allow another navigation.
+      await address.fill("http://127.0.0.1:1/");
+      await address.press("Enter");
+      await page.locator("#navigation-error").waitFor();
       await address.fill(app);
       await address.press("Enter");
       const frame = page.frameLocator("#mirror-host iframe");
       await frame.locator("#japan").waitFor();
+      assert.equal(await page.locator("#navigation-error").count(), 0);
+      assert.equal(connections, 1);
       for (const [width, height] of [
         [1280, 800],
         [960, 600],

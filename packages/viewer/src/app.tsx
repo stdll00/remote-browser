@@ -336,8 +336,9 @@ export function App() {
     return cleanup;
   }, []);
 
+  const unreachable = activeTab !== null && chromeByTab[activeTab]?.unreachable;
   const origin =
-    activeTab === null
+    activeTab === null || unreachable
       ? null
       : micOrigin(
           chromeByTab[activeTab]?.url ?? tabs.find((tab) => tab.id === activeTab)?.url ?? "",
@@ -416,7 +417,23 @@ export function App() {
           </button>
         </div>
       )}
-      <main id="mirror-host" ref={hostRef} />
+      <main id="mirror-host" ref={hostRef} aria-hidden={unreachable || undefined} />
+      {unreachable && (
+        <div id="navigation-error" role="alert">
+          <strong>The host could not open this page.</strong>
+          <span>Check the address or the host’s network connection.</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === null) return;
+              const url = chromeByTab[activeTab]?.url;
+              if (url) socketRef.current?.send({ t: "nav", tab: activeTab, action: "go", url });
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
       <HudLayer
         gpu={gpu}
         connection={connection}
