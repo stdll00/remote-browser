@@ -273,7 +273,9 @@ export async function createUploadManager(options: UploadManagerOptions): Promis
           abandon(record, { cancel: false, removeFiles: true });
         }
       }
-      runEnable(target);
+      // Chrome's network error page has no application file input. Its renderer
+      // can disappear while the next navigation is already in progress.
+      if (!event.frame.unreachableUrl) runEnable(target);
     },
   );
 

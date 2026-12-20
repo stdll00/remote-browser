@@ -136,6 +136,13 @@ describe("upload flow", () => {
       { enabled: true },
     );
 
+    const previousCalls = browser.calls.length;
+    browser.emit("Page.frameNavigated", "page-session", {
+      frame: { id: "main-frame", unreachableUrl: "https://unreachable.test/" },
+      type: "Navigation",
+    } as FlatSessionEventMap["Page.frameNavigated"]);
+    expect(browser.calls).toHaveLength(previousCalls);
+
     browser.emit("Page.frameNavigated", "page-session", {
       frame: { id: "main-frame", parentId: undefined },
       type: "Navigation",
