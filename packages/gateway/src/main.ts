@@ -20,8 +20,13 @@ import { mintInvite } from "./auth/invite";
 import { SESSION_COOKIE, createSessionGuard } from "./auth/middleware";
 import { createAgentLink } from "./browser/agentlink";
 import { agentBridgeChannel, callAgentBridge } from "./browser/bridge";
-import { launchBrowser, type BrowserHandle, type BrowserTargetInfo } from "./browser/launch";
-import { createNavigationController } from "./browser/nav";
+import {
+  connectBrowser,
+  launchBrowser,
+  type BrowserHandle,
+  type BrowserTargetInfo,
+} from "./browser/launch";
+import { createNavigationController, desktopNavigationUrl } from "./browser/nav";
 import { connectRemoteBrowser } from "./browser/remote";
 import { createMicrophoneRelay } from "./microphone";
 import { createDownloadManager, registerDownloadRoutes } from "./downloads";
@@ -101,11 +106,41 @@ function bodyOf(value: unknown): E2eBody {
 
 async function main(): Promise<void> {
   const host = gatewayHost();
+  const nativeGpu = process.env.MIRROR_GPU_CHECK === "1" && !process.env.BROWSER_CDP_URL?.trim();
+  if (process.env.MIRROR_GPU_CHECK_ONLY === "1" && !nativeGpu) {
+    throw new Error("Check-only mode requires a dedicated local GPU browser");
+  }
+  if (
+    nativeGpu &&
+    (host !== "127.0.0.1" ||
+      process.env.CHROME_USER_DATA_DIR !== undefined ||
+      process.env.MIRROR_E2E === "1")
+  ) {
+    throw new Error("Native GPU mode requires authenticated loopback and a temporary profile");
+  }
+  // Keep the desktop login out of Chrome and its child processes.
+  const nativePassword = nativeGpu ? process.env.MIRROR_ACCESS_PASSWORD : undefined;
+  if (nativeGpu) {
+    delete process.env.MIRROR_ACCESS_PASSWORD;
+    if (process.env.MIRROR_GPU_CHECK_ONLY !== "1" && !nativePassword) {
+      throw new Error("A native session password is required");
+    }
+  }
   const configuredProfile = process.env.CHROME_USER_DATA_DIR;
   const managedProfile = configuredProfile === undefined;
   const userDataDir =
     configuredProfile ?? (await mkdtemp(join(tmpdir(), "mirror-gateway-chromium-")));
   const browser = await configuredBrowser(userDataDir);
+  if (browser.gpu) console.log("Host WebGPU", JSON.stringify(browser.gpu));
+  if (process.env.MIRROR_GPU_CHECK_ONLY === "1") {
+    try {
+      if (browser.gpu?.status !== "hardware") process.exitCode = 2;
+    } finally {
+      await browser.close();
+      if (managedProfile) await rm(userDataDir, { force: true, recursive: true });
+    }
+    return;
+  }
   const healthTimer = setInterval(() => {
     if (browser.isAlive?.() === false) {
       console.error("Chrome process died; exiting for a clean supervisor restart");
@@ -139,6 +174,7 @@ async function main(): Promise<void> {
     // The loopback-only E2E harness bypasses the gate below and exposes direct CDP-driving
     // endpoints. Give that explicitly unsafe test mode a non-secret placeholder so production
     // can continue to fail closed when MIRROR_ACCESS_PASSWORD is absent.
+    ...(nativePassword ? { password: nativePassword } : {}),
     ...(e2eMode ? { password: "e2e-test-only" } : {}),
     // Password-only device enrolment: the correct password also grants the driver session, so
     // there is no second link to open (and no fragment to lose behind the gate redirect).
@@ -257,7 +293,13 @@ async function main(): Promise<void> {
         inviteRole:
           invite?.role ?? (e2eMode && connectedViewerIds.size === 0 ? "driver" : "viewer"),
         viewerId,
-        send: (message, serialized) => viewer.send(message, serialized),
+        send: (message, serialized) => {
+          if (message.t === "hello" && browser.gpu) {
+            const hello = { ...message, gpu: browser.gpu };
+            return viewer.send(hello, encodeMsg(hello));
+          }
+          return viewer.send(message, serialized);
+        },
       });
       viewersById.set(viewerId, viewer);
       connectedViewerIds.add(viewerId);
@@ -368,6 +410,11 @@ async function main(): Promise<void> {
       return;
     }
     if (msg.t === "nav") {
+      if (nativeGpu && (msg.action === "go" || msg.action === "newtab")) {
+        const url = desktopNavigationUrl(msg.url);
+        if (!url) return;
+        msg = { ...msg, url };
+      }
       mic.stop();
       if (msg.action === "newtab" || msg.action === "close" || msg.action === "activate") {
         await tabs?.handle(msg);
@@ -529,6 +576,7 @@ async function configuredBrowser(userDataDir: string): Promise<BrowserHandle> {
   const cdpUrl = process.env.BROWSER_CDP_URL;
   if (cdpUrl !== undefined && cdpUrl.trim() !== "") {
     return connectRemoteBrowser(cdpUrl, {
+      connect: (endpoint) => connectBrowser(endpoint, process.env.MIRROR_GPU_CHECK === "1"),
       timeoutMs: envNonNegativeInt("BROWSER_CDP_TIMEOUT_MS", 30_000) || 30_000,
     });
   }
@@ -540,6 +588,7 @@ async function configuredBrowser(userDataDir: string): Promise<BrowserHandle> {
   return launchBrowser({
     executablePath,
     headful: process.env.CHROME_HEADFUL === "1",
+    nativeGpu: process.env.MIRROR_GPU_CHECK === "1",
     userDataDir,
     args: ["--disable-dev-shm-usage"],
   });

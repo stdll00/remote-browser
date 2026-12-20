@@ -1,5 +1,6 @@
 #Requires -Version 5.1
 # Run from a private folder on NTFS with Docker Desktop in Linux container mode.
+param([switch]$Nvidia)
 $ErrorActionPreference = "Stop"
 function New-HostSecret {
     $bytes = New-Object byte[] 32
@@ -38,9 +39,14 @@ try {
         Write-Host "Keep the generated .env file private."
     }
 
-    docker compose -f compose.yml up --detach --no-build --pull never --wait --wait-timeout 180
+    $composeFiles = @("-f", "compose.yml")
+    if ($Nvidia) { $composeFiles += @("-f", "compose.nvidia.yml") }
+    docker compose @composeFiles up --detach --no-build --pull never --wait --wait-timeout 180
     if ($LASTEXITCODE -ne 0) { throw "Host startup failed. Check docker compose ps." }
-    $endpoint = docker compose -f compose.yml port gateway 3000
+    if ($Nvidia) {
+        docker compose @composeFiles logs --no-log-prefix --tail=20 gateway | Select-String "Host WebGPU"
+    }
+    $endpoint = docker compose @composeFiles port gateway 3000
     if ($LASTEXITCODE -ne 0 -or $endpoint -notmatch '^127\.0\.0\.1:(\d+)$') {
         throw "Could not confirm a loopback gateway."
     }

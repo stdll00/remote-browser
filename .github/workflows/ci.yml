@@ -56,8 +56,11 @@ jobs:
           - name: Cross-site frames
             command: pnpm p2-diff:oopif:ci
             browser: true
+          - name: WebGPU compute
+            command: pnpm test:gpu
+            browser: true
           - name: Containers
-            command: CHECK_CONTAINER_MIC=1 pnpm smoke:compose
+            command: MIRROR_GPU_CHECK=1 CHECK_CONTAINER_MIC=1 pnpm smoke:compose
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -76,16 +79,74 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
+  gpu-package:
+    name: Package Windows GPU host
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package:windows-gpu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-gpu
+          path: scripts/out/windows-gpu/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+
   windows:
     name: Windows launcher
+    needs: gpu-package
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - shell: powershell
         run: ./scripts/test-windows-launcher.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-gpu
+          path: ${{ runner.temp }}/gpu
+      - name: Verify Windows archive and extract outside the checkout
+        shell: pwsh
+        run: |
+          try {
+            Set-Location -LiteralPath "$env:RUNNER_TEMP/gpu"
+            $expected = ((Get-Content windows-gpu.zip.sha256 -Raw) -split '\s+')[0]
+            if ((Get-FileHash windows-gpu.zip -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
+            Expand-Archive -LiteralPath windows-gpu.zip -DestinationPath .
+            if (!(Test-Path remote-browser-windows-x64/node.exe)) { throw "Missing Windows runtime" }
+          } catch {
+            Write-Host "::error::Archive verification failed at line $($_.InvocationInfo.ScriptLineNumber) $($_.Exception.Message)"
+            exit 1
+          }
+      - name: Run the standalone WebGPU check
+        shell: pwsh
+        run: |
+          Set-Location -LiteralPath "$env:RUNNER_TEMP/gpu/remote-browser-windows-x64"
+          $result = & .\check.cmd 2>&1
+          $status = $LASTEXITCODE
+          Write-Host "$result"
+          if ($status -notin 0,2 -or "$result" -notmatch 'Host WebGPU .*"status":"(hardware|unverified|software|unavailable)"') {
+            Write-Host "::error::Host check failed ($status) $result"
+            exit 1
+          }
+          exit 0
+      - name: Authenticate and verify the Windows viewer handshake
+        shell: pwsh
+        run: |
+          Set-Location -LiteralPath "$env:RUNNER_TEMP/gpu/remote-browser-windows-x64"
+          & .\node.exe "$env:GITHUB_WORKSPACE/scripts/test-native-gpu.mjs" $PWD.Path
 
   hosts:
     strategy:

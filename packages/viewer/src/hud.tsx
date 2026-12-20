@@ -1,11 +1,12 @@
 /** Compact connection diagnostics outside the mirrored document. */
-import type { Down, TabId } from "@mirror/protocol";
+import type { Down, HostGpu, TabId } from "@mirror/protocol";
 import type { GatewayConnectionState } from "./ws";
 import type { ResyncTabState } from "./resync";
 
 type Tab = Extract<Down, { t: "tabs" }>["tabs"][number];
 
 export interface HudProps {
+  gpu?: HostGpu;
   connection: GatewayConnectionState;
   rttMs: number | null;
   bufferMs: number;
@@ -26,6 +27,7 @@ export function HudLayer(props: HudProps) {
 }
 
 export function Hud({
+  gpu,
   connection,
   rttMs,
   bufferMs,
@@ -89,6 +91,23 @@ export function Hud({
             <dt>Resyncs</dt>
             <dd>{totalResyncs}</dd>
           </div>
+          {gpu && (
+            <div class="host-gpu" data-status={gpu.status}>
+              <dt>Host WebGPU · startup check</dt>
+              <dd>
+                {gpu.status === "hardware"
+                  ? "Hardware · " + gpu.vendor?.toUpperCase()
+                  : gpu.status === "software"
+                    ? "Software adapter"
+                    : gpu.status === "unverified"
+                      ? "Passed · unknown adapter"
+                      : gpu.status === "unavailable"
+                        ? "No adapter available"
+                        : "Compute check failed"}
+                {gpu.fp16 === true && " · FP16"}
+              </dd>
+            </div>
+          )}
         </dl>
 
         {stormTabs.length > 0 && (

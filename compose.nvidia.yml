@@ -1,0 +1,16 @@
+# Experimental. Grant one GPU to Chromium only. The base stack needs no NVIDIA runtime.
+services:
+  browser:
+    environment:
+      BROWSER_GPU_PROFILE: nvidia
+      NVIDIA_DRIVER_CAPABILITIES: graphics,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+  gateway:
+    environment:
+      MIRROR_GPU_CHECK: "1"

@@ -424,6 +424,15 @@ body,
   min-width: 0;
 }
 
+.hud-metrics .host-gpu {
+  grid-column: 1 / -1;
+}
+.host-gpu[data-status="hardware"] dd {
+  color: #6ee7b7;
+}
+.host-gpu[data-status="failed"] dd {
+  color: #fda4af;
+}
 .hud-metrics dt {
   color: #94a3b8;
   font-size: 10px;

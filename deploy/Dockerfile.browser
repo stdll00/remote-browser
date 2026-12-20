@@ -16,6 +16,10 @@ RUN apt-get update \
         fonts-noto-cjk \
         fonts-noto-color-emoji \
         fonts-noto-core \
+        libegl1 \
+        libgl1 \
+        libgles2 \
+        libvulkan1 \
         socat \
         xauth \
         xvfb \

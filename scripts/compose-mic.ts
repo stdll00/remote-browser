@@ -44,6 +44,20 @@ async function main() {
       await page.locator("[name=password]").fill(process.env.MIRROR_ACCESS_PASSWORD!);
       await page.locator("button").tap();
       await page.locator('#connection-state[data-state="open"]').waitFor();
+      if (process.env.MIRROR_GPU_CHECK === "1") {
+        await page.getByLabel("Toggle connection diagnostics").click();
+        const gpu = page.locator(".host-gpu");
+        await gpu.waitFor();
+        if (
+          !["hardware", "software", "unverified", "unavailable"].includes(
+            (await gpu.getAttribute("data-status")) ?? "",
+          )
+        ) {
+          throw new Error("Host WebGPU probe failed");
+        }
+        console.log("Container WebGPU status", await gpu.getAttribute("data-status"));
+        await page.getByLabel("Toggle connection diagnostics").click();
+      }
       await page.locator("#urlbar input:enabled").waitFor();
       for (let i = 0; i < 150 && !acknowledged; i++) await sleep(100);
       if (!acknowledged) throw new Error("Viewport acknowledgement timed out");

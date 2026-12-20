@@ -49,6 +49,7 @@ permission checks may be incompatible. Site permission policy still applies. Tes
 a desktop browser. The preview Android WebView and Echo Show Silk have no verified mic support.
 
 Browser-side JavaScript and WebAssembly run on the host. Services using their own servers still
-run inference there. GPU passthrough and WebGPU acceleration are not configured in these images.
+run inference there. See the [host WebGPU check](gpu.md) for the native Windows and
+experimental NVIDIA container options. The standard images request no GPU.
 A faster host does not guarantee faster speech recognition. The microphone test uses a synthetic
 signal and a local Web app. Muse has not been tested directly.

@@ -4,6 +4,9 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+- Check WebGPU compute in the host browser and show the startup result in viewer diagnostics.
+- Package a loopback-only Windows x64 host for native Chrome and add an optional NVIDIA profile for Docker.
+
 ## [0.2.0-alpha.3] - 2026-12-19
 
 - Ship AMD64 and ARM64 Docker hosts together, with per-archive checksums and a Windows PowerShell launcher.

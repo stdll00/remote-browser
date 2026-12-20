@@ -1,6 +1,6 @@
 /** Viewer shell layout. */
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { AgentMsg, Down, eventWithTime, TabId } from "@mirror/protocol";
+import type { AgentMsg, Down, HostGpu, eventWithTime, TabId } from "@mirror/protocol";
 import { EventType, micOrigin } from "@mirror/protocol";
 import { createMirror, type Mirror } from "./mirror";
 import { attachMirrorInput } from "./input";
@@ -84,6 +84,7 @@ export function App() {
   const [tabs, setTabs] = useState<Extract<Down, { t: "tabs" }>["tabs"]>([]);
   const [modeByTab, setModeByTab] = useState<Record<TabId, "dom" | "px" | undefined>>({});
   const [resyncByTab, setResyncByTab] = useState<Record<TabId, ResyncTabState | undefined>>({});
+  const [gpu, setGpu] = useState<HostGpu>();
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [bufferMs, setBufferMs] = useState(DEFAULT_LIVE_BUFFER_MS);
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -244,6 +245,7 @@ export function App() {
         }
         mirror.handle(message);
         if (message.t === "hello") {
+          setGpu(message.gpu);
           viewerId = message.viewerId;
           sessionId = message.sessionId;
           setViewerId(message.viewerId);
@@ -312,6 +314,7 @@ export function App() {
           setConnection(state);
           if (state === "closed") {
             mic.stop();
+            setGpu(undefined);
             mirror.connectionLost();
           }
           if (state === "open" && reconnected) {
@@ -415,6 +418,7 @@ export function App() {
       )}
       <main id="mirror-host" ref={hostRef} />
       <HudLayer
+        gpu={gpu}
         connection={connection}
         rttMs={rttMs}
         bufferMs={bufferMs}

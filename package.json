@@ -43,6 +43,9 @@
     "ci": "node scripts/check-rrweb-versions.mjs && pnpm run build && pnpm run typecheck && pnpm run test && pnpm run test:rtc-media && pnpm run test:demo && pnpm run test:touch && pnpm run test:pages && pnpm run test:p2-diff && pnpm run p2-diff:ci && pnpm run p2-diff:oopif:ci && pnpm run format:check",
     "dev": "pnpm -r --parallel --if-present run dev",
     "test:unit": "pnpm --filter @mirror/agent build && pnpm -r exec vitest run",
+    "test:gpu": "pnpm --filter @mirror/gateway exec tsx src/browser/gpu.accept.ts",
+    "gpu:check": "pnpm build && node scripts/native-gpu.mjs --check",
+    "host:gpu": "pnpm build && node scripts/native-gpu.mjs",
     "bench:startup": "pnpm demo:build && tsx scripts/bench-startup.ts",
     "bench:gateway": "tsx packages/gateway/src/ws/bench.ts",
     "demo:build": "pnpm --filter @mirror/agent build && pnpm --filter @mirror/viewer exec vite build demo --outDir ../../../scripts/out/demo --emptyOutDir",
@@ -53,6 +56,7 @@
     "pages:build": "node scripts/pages.mjs",
     "test:pages": "pnpm pages:build && tsx scripts/pages-test.ts",
     "test:touch": "tsx scripts/touch-smoke.ts",
+    "package:windows-gpu": "pnpm build && bash scripts/package-gpu-windows.sh",
     "package:amd64": "bash scripts/package-containers.sh amd64",
     "package:arm64": "bash scripts/package-containers.sh arm64",
     "package:preview": "bash scripts/package-preview.sh"

@@ -38,8 +38,12 @@ if [[ ! -e .env ]]; then
   created_env=1
 fi
 
-if [[ ${1:-} == --prebuilt ]]; then
+if [[ ${1:-} == --nvidia || ${2:-} == --nvidia ]]; then
+  export COMPOSE_FILE=compose.yml:compose.nvidia.yml
+elif [[ ${1:-} == --prebuilt ]]; then
   export COMPOSE_FILE=compose.yml
+fi
+if [[ ${1:-} == --prebuilt ]]; then
   docker compose up --detach --no-build --pull never
 else
   docker compose up --detach --build
@@ -67,3 +71,7 @@ else
   printf 'Using the existing .env file (left unchanged).\n'
 fi
 printf 'Health: %s\n' "$health"
+
+if [[ ${COMPOSE_FILE:-} == compose.yml:compose.nvidia.yml ]]; then
+  docker compose logs --no-log-prefix --tail=20 gateway | grep 'Host WebGPU' || true
+fi

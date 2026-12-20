@@ -56,6 +56,17 @@ export function normalizeNavigationUrl(input: string): string {
   return `https://${url}`;
 }
 
+/** Never let a remote address-bar command open a file or privileged browser URL on a desktop host. */
+export function desktopNavigationUrl(url?: string): string | undefined {
+  if (url === undefined || url === "" || url === "about:blank") return "about:blank";
+  try {
+    const target = new URL(normalizeNavigationUrl(url));
+    if (target.protocol === "https:" || target.protocol === "http:") return target.href;
+  } catch {
+    return undefined;
+  }
+}
+
 function navigationHistory(value: unknown): NavigationHistory {
   if (typeof value !== "object" || value === null) {
     throw new Error("Page.getNavigationHistory returned no result");

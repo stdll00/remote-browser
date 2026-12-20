@@ -62,6 +62,19 @@ const props: HudProps = {
 };
 
 describe("P3-HUD", () => {
+  it("marks host GPU hardware separately from software and unavailable results", () => {
+    expect(
+      textContent(Hud({ ...props, gpu: { status: "hardware", vendor: "nvidia", fp16: true } })),
+    ).toContain("Hardware · NVIDIA · FP16");
+    expect(textContent(Hud({ ...props, gpu: { status: "software" } }))).toContain(
+      "Software adapter",
+    );
+    expect(textContent(Hud({ ...props, gpu: { status: "unavailable" } }))).toContain(
+      "No adapter available",
+    );
+    expect(textContent(Hud(props))).not.toContain("Host WebGPU");
+  });
+
   it("renders RTT, adaptive buffer, driver, per-tab modes, resyncs, and the auto-px flag", () => {
     const tree = Hud(props);
     const nodes = descendants(tree);

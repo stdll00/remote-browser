@@ -25,6 +25,18 @@ export MIRROR_ACCESS_PASSWORD=compose-smoke-password
 export MIRROR_ACCESS_SECRET=compose-smoke-access-key
 export MIRROR_AUTH_SECRET=compose-smoke-auth-key
 
+# Verify the overlay on CPU runners too. Only Chromium may see a device.
+"${compose[@]}" config --format json | jq -e '
+  all(.services[]; .deploy.resources.reservations.devices == null)
+' >/dev/null
+"${compose[@]}" --file compose.nvidia.yml config --format json | jq -e '
+  .services.browser as $b | .services.gateway as $g |
+  $b.deploy.resources.reservations.devices == [{capabilities:["gpu"], driver:"nvidia", count:1}] and
+  $b.environment.BROWSER_GPU_PROFILE == "nvidia" and
+  $b.ports == null and $g.deploy.resources.reservations.devices == null and
+  $g.environment.MIRROR_GPU_CHECK == "1" and $g.ports[0].host_ip == "127.0.0.1"
+' >/dev/null
+
 cleanup() {
   "${compose[@]}" --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
 }
