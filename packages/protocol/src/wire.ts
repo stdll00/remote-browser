@@ -82,6 +82,8 @@ export type Down =
       t: "chrome";
       tab: TabId;
       url: string;
+      /** Changes on a top-level document commit, including a same-URL reload. */
+      documentId?: number;
       unreachable?: boolean;
       loading: boolean;
       canBack: boolean;
@@ -183,11 +185,12 @@ export type Up =
     }
   | { t: "key"; tab: TabId; kind: "down" | "up"; key: string; code: string; mods: Mods }
   /** IME commit + paste ONLY (D3/D5) -> Input.insertText. */
-  | { t: "text"; tab: TabId; insert: string; inputId?: number }
+  | { t: "text"; tab: TabId; insert: string; inputId?: number; documentId?: number }
   /** Committed value-control state -> agent native setter + input/change events. */
   | {
       t: "value";
       inputId?: number;
+      documentId?: number;
       tab: TabId;
       nodeId: number;
       value: string;

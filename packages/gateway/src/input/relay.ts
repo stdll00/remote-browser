@@ -21,6 +21,7 @@ export interface InputRelayDeps {
   callBridge?: ResolveNodeDeps["callBridge"];
   /** Live targetId -> CDP sessionId resolution comes from the browser TargetRegistry. */
   sessionFor(targetId: string): string | undefined;
+  documentFor?(tabId: string): number | undefined;
   /** Role state is injected by the WS/roles composition; non-drivers are always rejected. */
   isDriver(viewerId: string): boolean;
   /** H3/D7's viewport-only epoch gate. */
@@ -62,7 +63,11 @@ export function createInputRelay(deps: InputRelayDeps): InputRelay {
 
   const relay = ((viewerId, msg) => {
     const prior = tabTails.get(msg.tab) ?? Promise.resolve();
-    const result = prior.then(() => dispatch(viewerId, msg));
+    const documentId =
+      msg.t === "text" || msg.t === "value"
+        ? (msg.documentId ?? deps.documentFor?.(msg.tab))
+        : undefined;
+    const result = prior.then(() => dispatch(viewerId, msg, documentId));
     const tail = result.then(
       () => undefined,
       () => undefined,
@@ -76,16 +81,16 @@ export function createInputRelay(deps: InputRelayDeps): InputRelay {
   relay.rectFallbacksFor = (tabId) => rectFallbacks.get(tabId) ?? 0;
   return relay;
 
-  async function dispatch(viewerId: string, msg: InputMsg): Promise<boolean> {
-    if (!deps.isDriver(viewerId) || !deps.allowsInput(viewerId, msg.tab)) return false;
-
+  async function dispatch(viewerId: string, msg: InputMsg, documentId?: number): Promise<boolean> {
     const sessionId = deps.sessionFor(msg.tab);
     if (sessionId === undefined) return false;
-    deps.noteInput(msg.tab);
     const stillAuthorized = () =>
       deps.isDriver(viewerId) &&
       deps.allowsInput(viewerId, msg.tab) &&
-      deps.sessionFor(msg.tab) === sessionId;
+      deps.sessionFor(msg.tab) === sessionId &&
+      (documentId === undefined || deps.documentFor?.(msg.tab) === documentId);
+    if (!stillAuthorized()) return false;
+    deps.noteInput(msg.tab);
 
     try {
       switch (msg.t) {

@@ -67,6 +67,27 @@ export async function testIme(page: Page, app: string) {
     await cancel.tap();
     await page.getByRole("button", { name: "Use DOM view" }).tap();
     await frame.getByText("東京駅", { exact: true }).waitFor();
+
+    // A reload reuses the same tab, origin and URL, but has a different form.
+    await open.tap();
+    await draft.fill("未送信");
+    await page.getByRole("button", { name: "Reload", exact: true }).tap();
+    await frame.getByText("Empty", { exact: true }).waitFor();
+    assert.equal(await draft.count(), 0, "Previous document's draft survived a reload");
+    await open.tap();
+    assert.equal(await draft.inputValue(), "");
+    await draft.fill("別ページ");
+    await submit.tap();
+    await unconfirmed.waitFor();
+    await address.fill(app);
+    await address.press("Enter");
+    await frame.locator("#japan").waitFor();
+    assert.equal(await draft.count(), 0, "Old field's draft leaked to the next page");
+    assert.equal(
+      await page.locator("#text-status").count(),
+      0,
+      "Old receipt leaked to the next page",
+    );
     console.log(
       "IME commit and pixel text checked against host input, missing focus and maxlength",
     );

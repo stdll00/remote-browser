@@ -17,7 +17,8 @@ portrait and landscape windows are supported.
 3. Select a remote input before typing. For Japanese input in pixel mode, tap
    **Text**, finish conversion and tap **Send text**. If the host cannot
    confirm the edit, check the field before you retry. The draft stays visible
-   until you clear it, leave the session or change tabs.
+   until you clear it or the tab, page, driver or session changes. Reloading
+   a page also clears its draft and confirmation.
 4. To use voice, choose **Share mic** and review the destination. Only the
    gateway's main frame can request microphone permission. See the
    [microphone guide](microphone.md) for the additional host requirements.

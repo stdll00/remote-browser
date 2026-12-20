@@ -14,21 +14,31 @@ export function createTextDelivery(
   let id = 0;
   let latest: Delivery | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let editor: { tab: TabId | null; documentId?: number } | undefined;
+  const clear = () => {
+    if (!latest) return;
+    clearTimeout(timer);
+    latest = null;
+    notify(null);
+  };
   const finish = (confirmed: boolean) => {
     if (latest?.state !== "sending") return;
     clearTimeout(timer);
     latest = { ...latest, state: confirmed ? "confirmed" : "unconfirmed" };
     notify(latest);
-    timer = setTimeout(
-      () => {
-        latest = null;
-        notify(null);
-      },
-      confirmed ? 2200 : 8000,
-    );
+    timer = setTimeout(clear, confirmed ? 2200 : 8000);
   };
   return {
+    // Never reuse a receipt or a pending timer across tabs, documents or driver changes.
+    bind(tab: TabId | null, documentId?: number) {
+      clear();
+      editor = { tab, documentId };
+    },
     send(msg: Up) {
+      if (msg.t === "text" || msg.t === "value") {
+        if (editor && editor.tab !== msg.tab) return;
+        if (editor?.documentId !== undefined) msg = { ...msg, documentId: editor.documentId };
+      }
       if (msg.t !== "text" && !(msg.t === "value" && msg.commit === false)) {
         send(msg);
         return;
@@ -44,13 +54,11 @@ export function createTextDelivery(
       if (latest?.tab === msg.tab && latest.inputId === msg.inputId) finish(msg.applied === true);
     },
     dismiss() {
-      if (!latest || latest.state === "sending") return;
-      clearTimeout(timer);
-      latest = null;
-      notify(null);
+      if (latest?.state !== "sending") clear();
     },
     disconnect() {
-      finish(false);
+      if (latest?.state === "confirmed") clear();
+      else finish(false);
     },
     dispose() {
       clearTimeout(timer);

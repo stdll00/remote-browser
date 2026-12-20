@@ -35,6 +35,7 @@ interface FrameTreeResult {
 interface PageState {
   target: TargetRef;
   mainFrameId?: string;
+  documentId: number;
   url: string;
   loading: boolean;
   unreachable?: boolean;
@@ -44,6 +45,7 @@ interface PageState {
 }
 
 export interface NavigationController {
+  documentFor(tabId: string): number | undefined;
   handle(msg: NavMsg): Promise<void>;
   dispose(): void;
 }
@@ -158,6 +160,7 @@ export function createNavigationController(
   const pagesBySession = new Map<string, PageState>();
   const unsubscribers: (() => void)[] = [];
   let disposed = false;
+  let nextDocumentId = 0;
 
   const emitState = (state: PageState): void => {
     if (disposed) return;
@@ -165,6 +168,7 @@ export function createNavigationController(
       t: "chrome",
       tab: state.target.targetId,
       url: state.url,
+      documentId: state.documentId,
       loading: state.loading,
       ...(state.unreachable ? { unreachable: true } : {}),
       canBack: state.canBack,
@@ -196,6 +200,8 @@ export function createNavigationController(
     browser.onSessionEvent("Page.frameNavigated", (sessionId, event) => {
       const state = pagesBySession.get(sessionId);
       if (state === undefined || event.frame.parentId !== undefined) return;
+      // Invalidate queued edits before waiting for history or lifecycle work.
+      state.documentId = ++nextDocumentId;
       enqueue(state, async () => {
         state.mainFrameId = event.frame.id;
         state.unreachable = !!event.frame.unreachableUrl;
@@ -244,6 +250,7 @@ export function createNavigationController(
     if (previous !== undefined) pagesBySession.delete(previous.target.sessionId);
 
     const state: PageState = {
+      documentId: ++nextDocumentId,
       target,
       url: "",
       loading: false,
@@ -281,6 +288,7 @@ export function createNavigationController(
     },
   );
   return {
+    documentFor: (tabId) => pagesByTab.get(tabId)?.documentId,
     handle,
     dispose() {
       if (disposed) return;

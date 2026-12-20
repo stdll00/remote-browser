@@ -2,6 +2,10 @@
 
 Notable changes to Remote Browser are recorded here.
 
+## [Unreleased]
+
+- Discard text drafts and confirmations when the page, tab or driver changes. Reject queued edits for a previous document even if the tab and URL are unchanged.
+
 ## [0.2.0-alpha.4] - 2026-12-20
 
 - Add an iPhone and iPad viewer for private HTTPS gateways, a Simulator archive and an unsigned arm64 device IPA.
