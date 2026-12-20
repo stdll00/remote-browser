@@ -344,7 +344,11 @@ export function createCommandHandler(
           }
           node.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
           if (cmd.commit !== false) node.dispatchEvent(new Event("change", { bubbles: true }));
-          emitter.emit({ kind: "cmdres", reqId: cmd.reqId, ok: true });
+          const applied =
+            cmd.checked !== undefined ||
+            cmd.values !== undefined ||
+            (node.isConnected && node.value === cmd.value);
+          emitter.emit({ kind: "cmdres", reqId: cmd.reqId, ok: applied });
           return;
         }
         case "ping":

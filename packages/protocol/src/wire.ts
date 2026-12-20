@@ -64,6 +64,7 @@ export interface HostGpu {
 
 /** Gateway -> viewer. */
 export type Down =
+  | { t: "input-ack"; tab: TabId; inputId: number; applied: boolean }
   | { t: "mic-state"; stream: string; state: "live" | "stopped" | "unavailable" }
   | {
       t: "hello";
@@ -182,10 +183,11 @@ export type Up =
     }
   | { t: "key"; tab: TabId; kind: "down" | "up"; key: string; code: string; mods: Mods }
   /** IME commit + paste ONLY (D3/D5) -> Input.insertText. */
-  | { t: "text"; tab: TabId; insert: string }
+  | { t: "text"; tab: TabId; insert: string; inputId?: number }
   /** Committed value-control state -> agent native setter + input/change events. */
   | {
       t: "value";
+      inputId?: number;
       tab: TabId;
       nodeId: number;
       value: string;
@@ -217,6 +219,7 @@ export type Up =
   | { t: "clip"; text: string };
 
 const DOWN_TAGS: ReadonlySet<string> = new Set([
+  "input-ack",
   "mic-state",
   "hello",
   "pong",

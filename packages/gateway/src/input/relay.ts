@@ -8,6 +8,7 @@
 import { type RectResult, type Up } from "@mirror/protocol";
 import { resolveNode, type FrameHop, type ResolveNodeDeps } from "../browser/resolvenode";
 import type { AgentLink, CdpSend } from "../types";
+import { insertAndCheck } from "./text";
 import { describeKey } from "./keymap";
 
 const DEFAULT_RECT_TIMEOUT_MS = 100;
@@ -81,6 +82,10 @@ export function createInputRelay(deps: InputRelayDeps): InputRelay {
     const sessionId = deps.sessionFor(msg.tab);
     if (sessionId === undefined) return false;
     deps.noteInput(msg.tab);
+    const stillAuthorized = () =>
+      deps.isDriver(viewerId) &&
+      deps.allowsInput(viewerId, msg.tab) &&
+      deps.sessionFor(msg.tab) === sessionId;
 
     try {
       switch (msg.t) {
@@ -91,6 +96,9 @@ export function createInputRelay(deps: InputRelayDeps): InputRelay {
           await dispatchKey(sessionId, msg);
           return true;
         case "text":
+          if (msg.inputId !== undefined) {
+            return await insertAndCheck(deps.send, sessionId, msg.insert, stillAuthorized);
+          }
           await deps.send(sessionId, "Input.insertText", { text: msg.insert });
           return true;
         case "ime":
@@ -102,6 +110,7 @@ export function createInputRelay(deps: InputRelayDeps): InputRelay {
           return true;
         case "value": {
           const resolved = await resolveNode(resolverDeps, msg.tab, msg.nodeId);
+          if (!stillAuthorized()) return false;
           const response = await deps.agentLink.sendCmd(resolved.targetId, {
             cmd: "value",
             nodeId: resolved.localId,

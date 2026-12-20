@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
+import { imeFixture, testIme } from "./ime-smoke";
 import { micFixture, testMicrophone } from "./mic-smoke";
 import { chromium } from "playwright";
 
@@ -22,7 +23,7 @@ async function main() {
   const fixture = createServer((request, reply) =>
     reply
       .writeHead(200, { "Content-Type": "text/html" })
-      .end(request.url === "/mic" ? micFixture : html),
+      .end(request.url === "/mic" ? micFixture : request.url === "/ime" ? imeFixture : html),
   );
   const app = "http://127.0.0.1:" + (await bind(fixture));
   const reservation = createServer();
@@ -124,6 +125,7 @@ async function main() {
           "#urlbar input",
           "#urlbar button",
           "#connection-state button",
+          "#text-entry",
           ".session-tools > button:last-child",
         ]) {
           const box = await page.locator(target).first().boundingBox();
@@ -138,6 +140,7 @@ async function main() {
         console.log("Touch input confirmed at " + width + "×" + height);
       }
       await testMicrophone(page, app, () => audioPackets);
+      await testIme(page, app);
     } finally {
       await browser.close();
     }

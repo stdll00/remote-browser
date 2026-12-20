@@ -18,6 +18,7 @@ export interface EditableFocus {
 }
 
 export interface KeyCaptureOptions {
+  acceptsComposition?(event: CompositionEvent): boolean;
   doc: Document;
   /** Root of the replay document set, used to resolve focus through iframe boundaries. */
   focusRoot?: Document;
@@ -143,7 +144,14 @@ export function attachKeyCapture(options: KeyCaptureOptions): () => void {
     queueMicrotask(notifyFocus);
   };
   const onKey = (event: KeyboardEvent, kind: "down" | "up") => {
-    if (!event.isTrusted || event.isComposing || isLocalShortcut(event)) return;
+    if (
+      !event.isTrusted ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.key === "Process" ||
+      isLocalShortcut(event)
+    )
+      return;
     if (event.key === "Enter") enterDown = kind === "down";
     // A value control pastes locally and sends its resulting value. Forwarding
     // Ctrl/Cmd-V as well can paste the remote browser's unrelated clipboard.
@@ -235,7 +243,12 @@ export function attachKeyCapture(options: KeyCaptureOptions): () => void {
     }
   };
   const onCompositionEnd = (event: CompositionEvent) => {
-    if (!event.isTrusted || !isElement(event.target) || !isContenteditableEchoField(event.target)) {
+    if (
+      !isElement(event.target) ||
+      !isContenteditableEchoField(event.target) ||
+      !(options.acceptsComposition?.(event) ?? event.isTrusted) ||
+      !event.data
+    ) {
       return;
     }
     options.send({ t: "text", tab: options.tab, insert: event.data });
