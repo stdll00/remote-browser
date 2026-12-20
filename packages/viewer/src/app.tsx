@@ -1,7 +1,7 @@
 /** Viewer shell layout. */
 import { TextEntry } from "./chrome/text-entry";
 import { createTextDelivery, type Delivery } from "./input/delivery";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { AgentMsg, Down, HostGpu, eventWithTime, TabId } from "@mirror/protocol";
 import { EventType, micOrigin } from "@mirror/protocol";
 import { createMirror, type Mirror } from "./mirror";
@@ -354,6 +354,18 @@ export function App() {
       : micOrigin(
           chromeByTab[activeTab]?.url ?? tabs.find((tab) => tab.id === activeTab)?.url ?? "",
         );
+  const documentId = activeTab === null ? undefined : chromeByTab[activeTab]?.documentId;
+  const editorKey = JSON.stringify([
+    activeTab,
+    documentId,
+    origin,
+    viewerId,
+    driverId,
+    !!unreachable,
+  ]);
+  useLayoutEffect(() => {
+    textDelivery.bind(activeTab, documentId);
+  }, [editorKey, textDelivery]);
   const sharing = micStatus.stage !== "off";
   const canShare =
     viewerId !== null && viewerId === driverId && connection === "open" && origin !== null;
@@ -384,7 +396,7 @@ export function App() {
         />
         <div class="session-tools">
           <TextEntry
-            key={JSON.stringify([activeTab, origin, viewerId])}
+            key={editorKey}
             disabled={
               !activeTab ||
               !viewerId ||

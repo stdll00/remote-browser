@@ -155,6 +155,27 @@ describe("P1 local-first scroll", () => {
     filter.reset();
   });
 
+  it("does not discard the next child-frame scroll when the host is already at the destination", () => {
+    const sent: Up[] = [];
+    let y = 59;
+    const filter = createScrollFilter({ send: (msg) => sent.push(msg), now: () => 1000 });
+    filter.registerDocumentScroll(20, 10, {
+      atPosition: (_x, target) => y === target,
+      settleMs: 500,
+      snap: (_x, target) => {
+        y = target;
+      },
+    });
+    try {
+      filter(scrollEvent(20, 0, 59), { tab: "T1", nowMs: 1000 });
+      y = 0;
+      filter.localScroll("T1", 10, 0, y);
+      expect(sent).toEqual([{ t: "scroll", tab: "T1", nodeId: 10, x: 0, y: 0 }]);
+    } finally {
+      filter.reset();
+    }
+  });
+
   it("does not echo smooth child-window steps and snaps after its settle phase", () => {
     let now = 1_000;
     const sent: Up[] = [];

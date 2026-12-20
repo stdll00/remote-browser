@@ -35,8 +35,9 @@ images. Start with `./start.sh` or `.\start.ps1` in PowerShell. Open
 In pixel view, tap **Text**, compose locally and choose **Send text**.
 **Text confirmed on host** means the browser observed the field update.
 It does not confirm that the site saved the form. If confirmation fails,
-check the field before retrying. The viewer keeps the draft and never
-automatically resends it.
+check the field before retrying. The viewer keeps the draft on the current
+page and never automatically resends it. Reloading, changing tabs or
+transferring control clears it.
 
 **Use a voice app from another device.** Connect through a private HTTPS
 proxy or SSH tunnel. Open the app in the remote tab, choose **Share mic**,

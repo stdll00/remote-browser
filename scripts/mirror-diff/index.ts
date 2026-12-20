@@ -555,6 +555,15 @@ async function samplePostInteractionWhenConverged(
     console.error(
       `P2-DIFF ${fixtureLabel}: interaction state did not converge within ${INTERACTION_CONVERGENCE_TIMEOUT_MS}ms; sampling final state`,
     );
+    if (process.env.P2_DIFF_REAL_SITES !== "1") {
+      console.error(
+        "P2-DIFF scroll positions",
+        JSON.stringify({
+          server: result.sample.server.scroll,
+          mirror: result.sample.mirror.scroll,
+        }),
+      );
+    }
   }
   return scoreSample(result.sample, "post-interaction");
 }

@@ -216,6 +216,7 @@ describe("createNavigationController", () => {
     browser.attach(page);
     await waitForMessages(messages, 1);
 
+    const originalDocument = controller.documentFor(page.targetId);
     browser.currentHistory = history(1);
     browser.emit("Page.frameNavigated", "session-1", {
       frame: {
@@ -231,9 +232,13 @@ describe("createNavigationController", () => {
       },
       type: "Navigation",
     });
+    const documentId = controller.documentFor(page.targetId);
+    expect(documentId).toBeDefined();
+    expect(documentId).not.toBe(originalDocument);
     await waitForMessages(messages, 2);
     expect(messages.at(-1)).toEqual({
       t: "chrome",
+      documentId,
       tab: "tab-1",
       url: "https://example.test/redirected",
       loading: true,
@@ -251,6 +256,7 @@ describe("createNavigationController", () => {
     await waitForMessages(messages, 3);
     expect(messages.at(-1)).toEqual({
       t: "chrome",
+      documentId,
       tab: "tab-1",
       url: "https://example.test/spa-route",
       loading: true,

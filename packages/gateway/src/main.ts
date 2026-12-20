@@ -256,6 +256,7 @@ async function main(): Promise<void> {
     isDriver,
   });
   const inputRelay = createInputRelay({
+    documentFor: (tabId) => navigation.documentFor(tabId),
     agentLink: agent,
     send: browser.send,
     callBridge: (sessionId, method, args) => callAgentBridge(browser, sessionId, method, args),

@@ -27,6 +27,7 @@ function harness(
     driver?: string;
     allowed?: boolean;
     session?: string;
+    documentId?: number;
     rectTimeoutMs?: number;
   } = {},
 ) {
@@ -63,6 +64,7 @@ function harness(
     agentLink,
     send,
     sessionFor: () => options.session ?? "session-1",
+    documentFor: () => options.documentId,
     isDriver: (viewerId) => viewerId === (options.driver ?? "driver"),
     allowsInput: () => options.allowed ?? true,
     noteInput: (tabId) => notes.push(tabId),
@@ -73,6 +75,23 @@ function harness(
 }
 
 describe("InputRelay", () => {
+  it("rejects a former document's edits before dispatch and while queued", async () => {
+    const state = { documentId: 1 };
+    const h = harness(state);
+    const input = { t: "text", tab: "tab-1", insert: "東京" } as const;
+    const queued = h.relay("driver", input);
+    state.documentId++;
+    await expect(queued).resolves.toBe(false);
+    await expect(h.relay("driver", { ...input, documentId: 1 })).resolves.toBe(false);
+    await expect(
+      h.relay("driver", { t: "value", tab: "tab-1", documentId: 1, nodeId: 9, value: "東京" }),
+    ).resolves.toBe(false);
+    expect(h.commands).toEqual([]);
+    expect(h.cdp).toEqual([]);
+    await expect(h.relay("driver", { ...input, documentId: 2 })).resolves.toBe(true);
+    expect(h.cdp.map((call) => call.method)).toEqual(["Input.insertText"]);
+  });
+
   it("re-resolves down and up independently and preserves their wire order", async () => {
     let releaseFirstRect!: () => void;
     const firstRectReady = new Promise<void>((resolve) => (releaseFirstRect = resolve));
