@@ -118,6 +118,14 @@ async function main(): Promise<void> {
   ) {
     throw new Error("Native GPU mode requires authenticated loopback and a temporary profile");
   }
+  // Keep the desktop login out of Chrome and its child processes.
+  const nativePassword = nativeGpu ? process.env.MIRROR_ACCESS_PASSWORD : undefined;
+  if (nativeGpu) {
+    delete process.env.MIRROR_ACCESS_PASSWORD;
+    if (process.env.MIRROR_GPU_CHECK_ONLY !== "1" && !nativePassword) {
+      throw new Error("A native session password is required");
+    }
+  }
   const configuredProfile = process.env.CHROME_USER_DATA_DIR;
   const managedProfile = configuredProfile === undefined;
   const userDataDir =
@@ -166,6 +174,7 @@ async function main(): Promise<void> {
     // The loopback-only E2E harness bypasses the gate below and exposes direct CDP-driving
     // endpoints. Give that explicitly unsafe test mode a non-secret placeholder so production
     // can continue to fail closed when MIRROR_ACCESS_PASSWORD is absent.
+    ...(nativePassword ? { password: nativePassword } : {}),
     ...(e2eMode ? { password: "e2e-test-only" } : {}),
     // Password-only device enrolment: the correct password also grants the driver session, so
     // there is no second link to open (and no fragment to lose behind the gate redirect).

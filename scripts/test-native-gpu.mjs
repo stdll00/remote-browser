@@ -1,5 +1,7 @@
 // Exercise the extracted host without access to the checkout's node_modules.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { Readable } from "node:stream";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,7 +10,6 @@ const entry = resolve(process.argv[2], "scripts/native-gpu.mjs");
 const WebSocket = createRequire(entry)("ws");
 const port = "18091";
 const origin = "http://127.0.0.1:" + port;
-const log = console.log;
 const timeout = setTimeout(() => {
   console.error("::error::Native Chrome startup or viewer handshake timed out");
   process.exit(1);
@@ -22,12 +23,11 @@ async function smoke() {
     CHROME_USER_DATA_DIR: "untrusted-profile",
     BROWSER_CDP_URL: "http://127.0.0.1:1",
   });
-  process.argv = [process.execPath, entry];
-  console.log = (...args) => {
-    if (args[0] !== "One-session password:") log(...args);
-  };
-  await import(pathToFileURL(entry));
-  console.log = log;
+  const { startNative } = await import(pathToFileURL(entry));
+  const password = randomBytes(24).toString("base64url");
+  await assert.rejects(startNative([], Readable.from(["short\n"])), /at least 16/);
+  await startNative([], Readable.from([password + "\n"]));
+  assert.equal(process.env.MIRROR_ACCESS_PASSWORD, undefined);
   assert.equal(process.env.GATEWAY_HOST, "127.0.0.1");
   assert.equal(process.env.CHROME_USER_DATA_DIR, undefined);
   const gated = await fetch(origin, { redirect: "manual", headers: { accept: "text/html" } });
@@ -35,7 +35,7 @@ async function smoke() {
   const login = await fetch(origin + "/gate", {
     method: "POST",
     redirect: "manual",
-    body: new URLSearchParams({ password: process.env.MIRROR_ACCESS_PASSWORD }),
+    body: new URLSearchParams({ password }),
   });
   assert.equal(login.status, 303);
   const cookie = login.headers
@@ -58,7 +58,7 @@ async function smoke() {
       socket.on("error", reject);
       socket.on("close", () => reject(new Error("Disconnected before hello")));
     });
-    log("Authenticated host GPU report", gpu);
+    console.log("Authenticated host GPU report", gpu);
     assert.ok(["hardware", "software", "unverified", "unavailable"].includes(gpu?.status));
   } finally {
     socket.close();

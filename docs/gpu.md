@@ -27,16 +27,16 @@ Set-Location .\gpu\remote-browser-windows-x64
 2. **check.cmd** launches a fresh Chrome, runs the WebGPU check and closes without opening a
    server. Exit 0 means a hardware adapter passed. Exit 2 means hardware was not confirmed.
 3. **start.cmd** starts a new session even if the check is inconclusive. Stop any existing
-   stack on port 8080 first. Use the private password printed in the terminal to open
-   <http://localhost:8080>. Expand the RTT indicator to read **Host WebGPU**. Close with Ctrl+C.
+   stack on port 8080 first. Enter a unique password with at least 16 characters
+   at the hidden prompt, then use it at <http://localhost:8080>. Expand the RTT indicator to read **Host WebGPU**. Close with Ctrl+C.
    See [microphone sharing](microphone.md) to connect from another device via an SSH tunnel.
 
 The native launcher always binds to loopback, uses a debugging pipe and a temporary Chrome
-profile, generates fresh credentials and ignores test-mode and remote-CDP settings. It has
+profile, generates fresh signing keys and ignores test-mode and remote-CDP settings. It has
 **no Docker isolation**. Websites run with Chrome's normal access to your host network and
 the gateway runs as your Windows user. Use trusted sites and trusted viewers only. Do not
 run as administrator, publish this host to the internet or grant access to your personal
-Chrome profile. A browser crash may leave temporary data. Keep the terminal password private.
+Chrome profile. A browser crash may leave temporary data. Keep your session password private.
 
 From a source checkout with Node and pnpm installed, run `pnpm install --frozen-lockfile`,
 then `pnpm gpu:check` or `pnpm host:gpu`. Set `CHROME_PATH` for a custom Chrome location
