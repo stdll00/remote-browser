@@ -90,3 +90,11 @@ Run **Package preview** from main with the **clients** target. It verifies the A
 with SHA256SUMS to the matching draft, and compares the hosted playground
 with the source. Review the files before publishing. The workflow never
 overwrites existing assets or publishes a draft.
+
+For a combined release, run **Package preview** with **hosts** first. Once
+both host archives are attached, run **Complete preview draft** from main.
+Enter the numeric ID of the successful **CI** push run on main for the
+draft's exact commit. The workflow builds Android and the WebRTC demo from
+that revision and fetches its Windows, iPhone and iPad artifacts. It checks
+the host archive digests before extending `SHA256SUMS`. Review the draft
+before publishing. Both workflows leave publication to the maintainer.
