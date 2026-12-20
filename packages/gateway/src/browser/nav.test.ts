@@ -6,8 +6,26 @@ import {
   createNavigationController,
   createNavHandler,
   normalizeNavigationUrl,
+  desktopNavigationUrl,
   type ChromeMsg,
 } from "./nav";
+
+it("only opens normalized web addresses and blank tabs on a native desktop", () => {
+  expect(desktopNavigationUrl()).toBe("about:blank");
+  expect(desktopNavigationUrl(" example.test ")).toBe("https://example.test/");
+  expect(desktopNavigationUrl("http://localhost:3000/")).toBe("http://localhost:3000/");
+  for (const url of [
+    "FiLe:///private",
+    " chrome://settings",
+    "javascript:alert(1)",
+    "data:text/html,hello",
+    "about:config",
+    "devtools://devtools/",
+    "https://",
+  ]) {
+    expect(desktopNavigationUrl(url)).toBeUndefined();
+  }
+});
 
 interface Call {
   sessionId: string;

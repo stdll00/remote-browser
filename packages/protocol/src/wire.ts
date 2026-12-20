@@ -55,6 +55,13 @@ export interface PresenceEntry {
 
 export type SnapshotReason = "nav" | "viewport" | "trim" | "resync";
 
+/** Startup WebGPU calculation on the host. Only coarse adapter information is shared. */
+export interface HostGpu {
+  status: "hardware" | "software" | "unverified" | "unavailable" | "failed";
+  vendor?: string;
+  fp16?: boolean;
+}
+
 /** Gateway -> viewer. */
 export type Down =
   | { t: "mic-state"; stream: string; state: "live" | "stopped" | "unavailable" }
@@ -65,6 +72,7 @@ export type Down =
       sessionId: string;
       /** Gateway wall-clock reference for viewer clock-skew estimation. */
       serverTs?: number;
+      gpu?: HostGpu;
     }
   /** Application-level RTT echo; browser JS cannot observe WebSocket control-frame pong timing. */
   | { t: "pong"; id: number; sentTs: number; serverTs: number }

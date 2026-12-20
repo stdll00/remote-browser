@@ -11,6 +11,9 @@ function docker {
         "image load --input images.tar" { return }
         "compose -f compose.yml up --detach --no-build --pull never --wait --wait-timeout 180" { return }
         "compose -f compose.yml port gateway 3000" { return "127.0.0.1:8080" }
+        "compose -f compose.yml -f compose.nvidia.yml up --detach --no-build --pull never --wait --wait-timeout 180" { return }
+        "compose -f compose.yml -f compose.nvidia.yml port gateway 3000" { return "127.0.0.1:8080" }
+        "compose -f compose.yml -f compose.nvidia.yml logs --no-log-prefix --tail=20 gateway" { return 'Host WebGPU {"status":"unavailable"}' }
         default { throw "Unexpected Docker command" }
     }
 }
@@ -30,3 +33,5 @@ $acl = Get-Acl -LiteralPath "$testDir/.env"
 if (-not $acl.AreAccessRulesProtected -or $acl.Access.Count -ne 1) { throw "Unprotected .env" }
 & "$testDir/start.ps1" 6>$null
 if (Compare-Object $credentials (Get-Content "$testDir/.env")) { throw "Credentials changed on restart" }
+$report = & "$testDir/start.ps1" -Nvidia 6>$null
+if ("$report" -notmatch "Host WebGPU") { throw "Missing host WebGPU report" }

@@ -4,6 +4,14 @@ import { defaultArgs as puppeteerDefaultArgs } from "puppeteer-core";
 import { chromiumLaunchArgs } from "./launch";
 
 describe("Chromium launch arguments", () => {
+  it("leaves adapter selection to the desktop and retains the browser blocklist", async () => {
+    const args = await chromiumLaunchArgs([], { headful: true, nativeGpu: true });
+    expect(
+      args.some((arg) =>
+        /unsafe-webgpu|swiftshader|ignore-gpu-blocklist|disable-gpu|no-sandbox/.test(arg),
+      ),
+    ).toBe(false);
+  });
   it("merges BackForwardCache with Puppeteer's disabled features in one switch", async () => {
     const puppeteerFeatureArg = (await puppeteerDefaultArgs({ headless: false })).find((arg) =>
       arg.startsWith("--disable-features="),

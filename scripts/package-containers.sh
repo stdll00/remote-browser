@@ -50,8 +50,8 @@ for image in "${images[@]}"; do
   printf '%s %s\n' "$image" "$(docker image inspect --format '{{.Id}}' "$image")" >> "$bundle/IMAGES.txt"
 done
 docker image save -o "$bundle/images.tar" "${images[@]}"
-cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$bundle/"
-cp docs/{containers,security,deployment,microphone}.md "$bundle/docs/"
+cp compose.nvidia.yml LICENSE NOTICE THIRD_PARTY_NOTICES.md "$bundle/"
+cp docs/{containers,security,deployment,microphone,gpu}.md "$bundle/docs/"
 cp scripts/bootstrap.sh "$bundle/scripts/"
 cp deploy/start-bundle.sh "$bundle/start.sh"
 cp deploy/start-bundle.ps1 "$bundle/start.ps1"

@@ -35,8 +35,14 @@ images. Start with `./start.sh` or `.\start.ps1` in PowerShell. Open
 proxy or SSH tunnel. Open the app in the remote tab, choose **Share mic**,
 check the destination and grant permission. The site can now request your
 audio. Choose **Stop mic** to end sharing. The preview supports audio-only
-Web apps in the top-level tab. GPU acceleration and Muse compatibility are
-unverified.
+Web apps in the top-level tab. Muse compatibility is unverified.
+
+**Check GPU support for local AI.** The [Windows x64 preview](docs/gpu.md)
+runs a dedicated Chrome on the host PC. Use `check.cmd` to test a WebGPU
+calculation, then `start.cmd` to connect. Expand the RTT indicator to check
+the adapter. Native mode has no Docker isolation. An experimental NVIDIA
+profile is available for Linux containers. Both options require newer builds
+than v0.2.0-alpha.3.
 
 ### Build from source
 

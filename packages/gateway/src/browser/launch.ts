@@ -26,17 +26,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { CdpSend, TargetEvents, TargetRef } from "../types";
+import { checkHostGpu } from "./gpu";
+import type { HostGpu } from "@mirror/protocol";
 import { TargetRegistry } from "./targets";
 
 export interface LaunchOpts {
   userDataDir: string;
   executablePath?: string;
+  nativeGpu?: boolean;
   headful?: boolean;
   /** Additional Chromium flags for development fixtures and diagnostics. */
   args?: readonly string[];
 }
 
 interface ChromiumLaunchArgOptions {
+  nativeGpu?: boolean;
   headful?: boolean;
   userDataDir?: string;
 }
@@ -74,6 +78,7 @@ export interface BrowserSessionEventMap {
 }
 
 export interface BrowserHandle extends TargetEvents {
+  gpu?: HostGpu;
   send: CdpSend;
   /** Send a command on the browser/root CDP session (Target.* lifecycle commands). */
   sendBrowser?: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
@@ -203,8 +208,9 @@ async function resumeIgnoredTarget(parentSession: CDPSession, sessionId: string)
   }
 }
 
-async function browserHandle(browser: Browser): Promise<BrowserHandle> {
+async function browserHandle(browser: Browser, checkGpu = false): Promise<BrowserHandle> {
   try {
+    const gpu = checkGpu ? await checkHostGpu(browser) : undefined;
     const rootSession = await browser.target().createCDPSession();
     const registry = new TargetRegistry();
     const sessionTargets = new Map<string, string>();
@@ -331,6 +337,7 @@ async function browserHandle(browser: Browser): Promise<BrowserHandle> {
     const launchedBrowser = browser;
     let closePromise: Promise<void> | undefined;
     return {
+      gpu,
       send: (sessionId, method, params) => sendOnSession(rootSession, sessionId, method, params),
       sendBrowser: (method, params) => {
         const dynamicRoot = rootSession as unknown as {
@@ -427,10 +434,15 @@ export async function launchBrowser(opts: LaunchOpts): Promise<BrowserHandle> {
   }
 
   const headful = opts.headful ?? true;
-  const args = await chromiumLaunchArgs(opts.args, { headful, userDataDir: opts.userDataDir });
+  const args = await chromiumLaunchArgs(opts.args, {
+    headful,
+    userDataDir: opts.userDataDir,
+    nativeGpu: opts.nativeGpu,
+  });
   // Local development in this repository can run as root; production runs unprivileged in
   // the P3-SESSIONS browser container.
   if (typeof process.getuid === "function" && process.getuid() === 0) {
+    if (opts.nativeGpu) throw new Error("Run the GPU host as a non-root user");
     args.push("--no-sandbox");
   }
 
@@ -444,7 +456,7 @@ export async function launchBrowser(opts: LaunchOpts): Promise<BrowserHandle> {
     pipe: true,
     userDataDir: opts.userDataDir,
   });
-  return browserHandle(browser);
+  return browserHandle(browser, opts.nativeGpu);
 }
 
 /**
@@ -464,7 +476,7 @@ export async function chromiumLaunchArgs(
   });
 
   // Keep these launcher invariants even if a future Puppeteer release changes its defaults.
-  if (!args.includes(SOFTWARE_GPU_ARG)) args.unshift(SOFTWARE_GPU_ARG);
+  if (!options.nativeGpu && !args.includes(SOFTWARE_GPU_ARG)) args.unshift(SOFTWARE_GPU_ARG);
   if (!args.includes("--password-store=basic")) args.unshift("--password-store=basic");
   if (!args.includes("--no-first-run")) args.unshift("--no-first-run");
 
@@ -509,9 +521,12 @@ function mergeCommaSeparatedSwitch(
 }
 
 /** Connect the same raw-CDP BrowserHandle to a remote endpoint (used only by DockerBrowserHost). */
-export async function connectBrowser(browserWSEndpoint: string): Promise<BrowserHandle> {
+export async function connectBrowser(
+  browserWSEndpoint: string,
+  checkGpu = false,
+): Promise<BrowserHandle> {
   const browser = await connect({ browserWSEndpoint, defaultViewport: null });
-  return browserHandle(browser);
+  return browserHandle(browser, checkGpu);
 }
 
 /**

@@ -13,6 +13,9 @@ Allow a few GiB of free space. Each archive includes Chromium, the gateway, a pr
 network, launchers, notices and `IMAGES.txt` with source revision and Docker image IDs.
 No local build or registry login is required.
 
+The released images request no GPU. For a native Windows x64 host or an experimental
+Linux NVIDIA profile in newer builds, see [Host WebGPU](gpu.md).
+
 ## Windows with Docker Desktop
 
 Use the WSL 2 backend. Save your two files together in a new private folder on NTFS, outside
