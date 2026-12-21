@@ -936,6 +936,61 @@ export async function runOopifDiff(realChromePath: string): Promise<OopifRunResu
         await mirrorTop(page).locator("#oopif-parent-marker").waitFor({ state: "visible" });
       },
     );
+
+    await runAssertion(
+      results,
+      "opaque-frame",
+      "Sandboxed frames replay host changes without local navigation",
+      "opaque origin + deferred iframe creation",
+      async () => {
+        const childUrl = `http://b.test:${site.port}/fixtures/oopif-child`;
+        await remoteValue<boolean>(
+          gatewayUrl,
+          tab.tab,
+          `(()=>{
+          const f = document.createElement("iframe");
+          f.id = "isolated";
+          f.sandbox = "allow-scripts";
+          f.src = ${JSON.stringify(childUrl)};
+          document.body.prepend(f);
+          return true;
+        })()`,
+        );
+        const frame = mirrorTop(page).frameLocator("#isolated");
+        await frame.locator("#oopif-child-marker[data-site='b.test']").waitFor({
+          state: "visible",
+          timeout: childMaterializationTimeout(),
+        });
+        const source = await sourceFrame(sourcePage, "b.test");
+        await source.evaluate(() => document.body.setAttribute("data-updated", "yes"));
+        await frame.locator('body[data-updated="yes"]').waitFor({ timeout: ACTION_TIMEOUT_MS });
+        assert.equal(
+          await remoteValue<boolean>(
+            gatewayUrl,
+            tab.tab,
+            'document.querySelector("#isolated").contentDocument === null',
+          ),
+          true,
+        );
+        const copy = mirrorTop(page).locator("#isolated");
+        assert.equal(await copy.getAttribute("sandbox"), "allow-same-origin");
+        assert.equal(await copy.getAttribute("src"), null);
+        await remoteValue<boolean>(
+          gatewayUrl,
+          tab.tab,
+          `(()=>{
+          document.querySelector("#isolated").srcdoc =
+            '<p id="inline">loading</p><script>document.querySelector("p").textContent="ready"</script>';
+          return true;
+        })()`,
+        );
+        await frame
+          .locator("#inline")
+          .filter({ hasText: "ready" })
+          .waitFor({ timeout: childMaterializationTimeout() });
+        assert.equal(await copy.getAttribute("srcdoc"), null);
+      },
+    );
   } catch (error) {
     const cause = error instanceof Error ? error : new Error(String(error));
     await runAssertion(

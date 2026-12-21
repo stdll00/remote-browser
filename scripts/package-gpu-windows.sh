@@ -9,7 +9,7 @@ bundle="$work/remote-browser-windows-x64"
 mkdir -p "$out" "$bundle/scripts" "$bundle/packages/"{gateway,viewer} "$bundle/docs" "$work/deps"
 
 # Use the frozen dependency graph. No install scripts, dev tools or pnpm symlinks in the zip.
-cp --parents package.json pnpm-lock.yaml pnpm-workspace.yaml packages/*/package.json "$work/deps"
+cp --parents package.json pnpm-lock.yaml pnpm-workspace.yaml patches/*.patch packages/*/package.json "$work/deps"
 (cd "$work/deps" && pnpm --config.node-linker=hoisted --filter @mirror/gateway install --prod --frozen-lockfile --ignore-scripts)
 mkdir "$bundle/node_modules"
 cp -r "$work/deps/node_modules/"* "$bundle/node_modules/"

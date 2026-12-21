@@ -1,0 +1,29 @@
+diff --git a/dist/record.js b/dist/record.js
+index 0ac65f2b7908bd96d3b5f4af8a30ad8630beb6fb..7a2f4fe8b7579e8d30a04b1ff4636a36d9c2ebd9 100644
+--- a/dist/record.js
++++ b/dist/record.js
+@@ -95,6 +95,14 @@ const testableMethods = {
+   MutationObserver: ["constructor"]
+ };
+ const untaintedBasePrototype = {};
++if (globalThis.origin === "null" && globalThis.parent !== globalThis) {
++  // In an opaque frame, even a fresh blank child is inaccessible. Capture the
++  // prototypes at document start rather than spawning recursive helper frames.
++  for (const key of Object.keys(testableAccessors)) {
++    const prototype = globalThis[key]?.prototype;
++    if (prototype) untaintedBasePrototype[key] = Object.create(null, Object.getOwnPropertyDescriptors(prototype));
++  }
++}
+ const untaintedBaseIframeCleanup = {};
+ const isAngularZonePresent = () => {
+   return !!globalThis.Zone;
+@@ -4648,7 +4656,8 @@ function record(options = {}) {
+       const message = {
+         type: "rrweb",
+         event: eventProcessor(e),
+-        origin: window.location.origin,
++        // Use the security origin reported by postMessage, including "null" for sandboxed frames.
++        origin: window.origin,
+         isCheckout
+       };
+       window.parent.postMessage(message, "*");

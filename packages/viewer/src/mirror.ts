@@ -10,6 +10,7 @@ import { Replayer } from "@rrweb/replay";
 import { EventType, type Down, type eventWithTime, type TabId } from "@mirror/protocol";
 import { createServerClock, type ServerClock } from "./clock";
 import type { EventPipeline } from "./pipeline";
+import { createFrameFilter } from "./pipeline/frames";
 import {
   createRebuildRestoreHooks,
   type RebuildRestoreHooks,
@@ -174,6 +175,8 @@ function armLiveMediaRestore(replayer: Replayer): {
 }
 
 export function createMirror(opts: MirrorOpts): Mirror {
+  const frames = createFrameFilter();
+  opts.pipeline.use(frames.filter).onReset(frames.reset);
   const now = opts.now ?? Date.now;
   const clock =
     opts.clock ??
