@@ -31,6 +31,10 @@ or AMD and **ARM64** for Apple silicon. Each archive includes both Docker
 images. Start with `./start.sh` or `.\start.ps1` in PowerShell. Open
 <http://localhost:8080> with the generated password.
 
+**Connect a touch display.** Select **Sign in with another device**, then **Show my code**.
+On your phone open the displayed address, sign in and approve the eight digits.
+See [device approval and Google sign-in](docs/sign-in.md).
+
 **Type with an IME.** Select a remote field and finish converting your text.
 In pixel view, tap **Text**, compose locally and choose **Send text**.
 **Text confirmed on host** means the browser observed the field update.

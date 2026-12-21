@@ -12,7 +12,10 @@ Do not commit a populated `.env`.
 | `REMOTE_BROWSER_PORT` | no | `8080` | Public gateway port on the host |
 | `MIRROR_ACCESS_SECRET` | production | random per process | Signs remembered-device cookies |
 | `MIRROR_AUTH_SECRET` | production | random per process | Signs driver/viewer session tokens |
-| `MIRROR_PUBLIC_ORIGIN` | invite helper | `http://localhost:8080` | Absolute origin printed by `pnpm invite` |
+| `MIRROR_PUBLIC_ORIGIN` | invites and Google | `http://localhost:8080` | Set an HTTPS origin for Google |
+| `MIRROR_GOOGLE_CLIENT_ID` | for Google | empty | Web application OAuth client ID |
+| `MIRROR_GOOGLE_CLIENT_SECRET` | for Google | empty | Gateway-only OAuth client secret |
+| `MIRROR_GOOGLE_ALLOWED_EMAILS` | for Google | empty | Comma-separated list of verified owner emails |
 | `TZ` | no | `Etc/UTC` | Browser and gateway timezone |
 
 Empty signing secrets are convenient for disposable localhost evaluation. Every gateway restart

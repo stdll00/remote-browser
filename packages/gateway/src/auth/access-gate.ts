@@ -5,7 +5,9 @@
  * password exchange remembers only a signed issuance timestamp; the password is never stored in
  * a cookie (or logged).
  */
-import type { FastifyInstance, preHandlerAsyncHookHandler } from "fastify";
+import { registerDeviceApproval } from "./device";
+import { googleLogin } from "./google";
+import type { FastifyReply, FastifyInstance, preHandlerAsyncHookHandler } from "fastify";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 
@@ -20,6 +22,8 @@ const FAILURE_RESET_MS = 15 * 60_000;
 export interface AccessGateOptions {
   /** Defaults to MIRROR_ACCESS_PASSWORD. There is intentionally no built-in password. */
   password?: string;
+  canApprove?: (request: IncomingMessage) => boolean;
+  googleFetch?: typeof fetch;
   /** Defaults to MIRROR_ACCESS_SECRET, or a random value for this process boot. */
   secret?: Buffer;
   appPath?: string;
@@ -87,6 +91,15 @@ export function createAccessGate(options: AccessGateOptions = {}): AccessGate {
     throw new RangeError("backoffMs must be a positive safe integer");
   }
 
+  const google = googleLogin(env, now, options.googleFetch);
+  const grant = (reply: FastifyReply) => {
+    const token = mintAccessToken(Math.floor(now() / 1000), secret);
+    reply.header(
+      "set-cookie",
+      `${ACCESS_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSeconds}`,
+    );
+    for (const cookie of options.cookiesOnSuccess?.() ?? []) reply.header("set-cookie", cookie);
+  };
   const failuresByIp = new Map<string, FailureState>();
 
   const hasValidDevice = (request: IncomingMessage): boolean => {
@@ -97,7 +110,10 @@ export function createAccessGate(options: AccessGateOptions = {}): AccessGate {
   const preHandler: preHandlerAsyncHookHandler = async (request, reply) => {
     if (isPublicPath(request.raw.url) || hasValidDevice(request.raw)) return;
     if (request.method === "GET" || request.method === "HEAD") {
-      await reply.code(302).header("location", "/gate").send();
+      await reply
+        .code(302)
+        .header("location", request.url === "/gate/approve" ? "/gate?approve=1" : "/gate")
+        .send();
       return;
     }
     await reply
@@ -121,9 +137,43 @@ export function createAccessGate(options: AccessGateOptions = {}): AccessGate {
         );
       }
 
+      google?.(app, readCookie, grant);
+      if (options.canApprove)
+        registerDeviceApproval(app, {
+          read: readCookie,
+          grant,
+          now,
+          page,
+          authorized: (request) => hasValidDevice(request) && !!options.canApprove?.(request),
+        });
+      const sendGatePage = (reply: FastifyReply, status: number, error?: string) => {
+        const approving = reply.request.url === "/gate?approve=1";
+        const suffix = approving ? "?approve=1" : "";
+        return reply
+          .code(status)
+          .header("cache-control", "no-store")
+          .type("text/html; charset=utf-8")
+          .send(
+            page(
+              approving ? "Sign in to approve" : "Remote Browser",
+              `
+          ${error ? '<p role="alert">' + escapeHtml(error) + "</p>" : ""}
+          ${google ? '<a class="action" href="/gate/google' + suffix + '">Continue with Google</a>' : ""}
+          <form method="post" action="/gate${suffix}">
+            <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+            <button type="submit">Enter</button>
+          </form>
+          ${options.canApprove && !approving ? '<a class="action" href="/gate/device">Sign in with another device</a><a href="/gate/approve">Approve a device</a>' : ""}
+        `,
+            ),
+          );
+      };
       app.get("/gate", async (request, reply) => {
         if (hasValidDevice(request.raw)) {
-          return reply.code(302).header("location", appPath).send();
+          return reply
+            .code(302)
+            .header("location", request.url === "/gate?approve=1" ? "/gate/approve" : appPath)
+            .send();
         }
         return sendGatePage(reply, 200);
       });
@@ -152,15 +202,11 @@ export function createAccessGate(options: AccessGateOptions = {}): AccessGate {
         }
 
         failuresByIp.delete(request.ip);
-        const token = mintAccessToken(Math.floor(requestTime / 1_000), secret);
-        reply.header(
-          "set-cookie",
-          `${ACCESS_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSeconds}`,
-        );
-        for (const cookie of options.cookiesOnSuccess?.() ?? []) {
-          reply.header("set-cookie", cookie);
-        }
-        return reply.code(303).header("location", appPath).send();
+        grant(reply);
+        return reply
+          .code(303)
+          .header("location", request.url === "/gate?approve=1" ? "/gate/approve" : appPath)
+          .send();
       });
     },
     hasValidDevice,
@@ -215,25 +261,12 @@ function sign(payload: string, secret: Buffer): Buffer {
   return createHmac("sha256", secret).update(payload, "ascii").digest();
 }
 
-function parseForm(body: string): GateBody {
+function parseForm(body: string): GateBody & { code?: string } {
   const form = new URLSearchParams(body);
-  return { password: form.get("password") ?? undefined };
+  return { password: form.get("password") ?? undefined, code: form.get("code") ?? undefined };
 }
 
-function sendGatePage(
-  reply: Parameters<preHandlerAsyncHookHandler>[1],
-  status: number,
-  error?: string,
-): unknown {
-  return reply
-    .code(status)
-    .header("cache-control", "no-store")
-    .type("text/html; charset=utf-8")
-    .send(gatePage(error));
-}
-
-function gatePage(error?: string): string {
-  const errorMarkup = error === undefined ? "" : `<p role="alert">${escapeHtml(error)}</p>`;
+function page(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -242,21 +275,21 @@ function gatePage(error?: string): string {
 <style>
 *{box-sizing:border-box}
 body{background:#101116;color:#f6f7fc;font:16px system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;min-height:100dvh}
-main{width:min(90%,400px);padding:26px 0}
+main{width:90%;max-width:420px;padding:26px 0}
 h1{margin:0 0 24px;font-size:28px;letter-spacing:-.7px}
-label{color:#c3c4d0}
+p,label{line-height:1.55;color:#c3c4d0}
 input,button{display:block;font:inherit;border-radius:10px;width:100%;height:50px}
 input{margin:8px 0 18px;padding:0 12px;border:1px solid #626176;background:#222330;color:white}
 button{color:#1b1135;background:#bea5ff;border:0;font-weight:700;cursor:pointer}
+a{display:block;color:#d3bfff;text-align:center;margin-top:18px;padding:12px}
+a.action{background:#252636;color:white;text-decoration:none;border:1px solid #575971;border-radius:10px;min-height:50px;font-weight:600;margin:18px 0}
+output{display:block;font:700 clamp(32px,9vw,55px) monospace;color:#d6c5ff;text-align:center;letter-spacing:2px;background:#20212c;padding:20px 0;border-radius:14px}
+strong{overflow-wrap:anywhere;display:block;font-size:21px}
 [role=alert]{color:#ffaba6}
 </style>
 <main>
-  <h1>Remote Browser</h1>
-  ${errorMarkup}
-  <form method="post" action="/gate">
-    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-    <button type="submit">Enter</button>
-  </form>
+  <h1>${title}</h1>
+  ${body}
 </main>
 </html>`;
 }
@@ -292,7 +325,14 @@ function isOriginRelativePath(value: string): boolean {
 
 function isPublicPath(rawUrl: string | undefined): boolean {
   const path = new URL(rawUrl ?? "/", "http://gateway.invalid").pathname;
-  return path === "/gate" || path === "/healthz";
+  return [
+    "/gate",
+    "/healthz",
+    "/gate/device",
+    "/gate/device/poll",
+    "/gate/google",
+    "/gate/google/callback",
+  ].includes(path);
 }
 
 function escapeHtml(value: string): string {
