@@ -25,6 +25,7 @@ import { HudLayer } from "./hud";
 import { createServerClock, DEFAULT_LIVE_BUFFER_MS } from "./clock";
 import { createResyncController, type ResyncTabState, RESYNC_WINDOW_MS } from "./resync";
 import { connectGateway, type GatewayConnectionState, type GatewaySocket } from "./ws";
+import { createSoundOutput } from "./media/sound";
 import { createViewerMicrophone, type MicrophoneStatus } from "./microphone";
 import { createFileUploadRelay } from "./uploads";
 import "@rrweb/replay/dist/style.css";
@@ -74,6 +75,8 @@ async function replayFixture(path: string, mirror: Mirror): Promise<void> {
 }
 
 export function App() {
+  const soundRef = useRef<ReturnType<typeof createSoundOutput> | null>(null);
+  const [soundState, setSoundState] = useState<"off" | "on" | "error">("off");
   const micRef = useRef<ReturnType<typeof createViewerMicrophone> | null>(null);
   const [micStatus, setMicStatus] = useState<MicrophoneStatus>({ stage: "off" });
   const hostRef = useRef<HTMLElement>(null);
@@ -108,6 +111,11 @@ export function App() {
     const host = hostRef.current;
     if (host === null) return;
     let socket: GatewaySocket | null = null;
+    const sound = createSoundOutput(
+      (enabled) => mirrorRef.current?.setSound(enabled),
+      setSoundState,
+    );
+    soundRef.current = sound;
     const mic = createViewerMicrophone((message) => socket?.send(message), setMicStatus);
     micRef.current = mic;
     let viewerId: string | null = null;
@@ -159,6 +167,7 @@ export function App() {
       clock,
       restoreHooks,
       rtc: {
+        onSound: sound.receive,
         send(tab, lane, payload) {
           socket?.send({ t: "rtc-sig", tab, lane, payload });
         },
@@ -214,6 +223,8 @@ export function App() {
     const onWindowResize = () => scheduleViewport();
     window.addEventListener("resize", onWindowResize);
     const cleanup = () => {
+      sound.stop();
+      soundRef.current = null;
       mic.dispose();
       micRef.current = null;
       textDelivery.dispose();
@@ -268,6 +279,7 @@ export function App() {
           const wasDriver = driver;
           driver = viewerId !== null && message.viewerId === viewerId;
           if (!driver) {
+            sound.stop();
             mic.stop();
             uploads.clear();
           }
@@ -323,6 +335,7 @@ export function App() {
         onStateChange(state, reconnected) {
           setConnection(state);
           if (state === "closed") {
+            sound.stop();
             textDelivery.disconnect();
             mic.stop();
             setGpu(undefined);
@@ -366,6 +379,9 @@ export function App() {
   useLayoutEffect(() => {
     textDelivery.bind(activeTab, documentId);
   }, [editorKey, textDelivery]);
+  useLayoutEffect(() => {
+    soundRef.current?.stop();
+  }, [activeTab, origin]);
   const sharing = micStatus.stage !== "off";
   const canShare =
     viewerId !== null && viewerId === driverId && connection === "open" && origin !== null;
@@ -410,6 +426,18 @@ export function App() {
               activeTab ? textDelivery.send({ t: "text", tab: activeTab, insert }) : undefined
             }
           />
+          <button
+            id="sound"
+            type="button"
+            disabled={!activeTab || !viewerId || viewerId !== driverId || connection !== "open"}
+            aria-pressed={soundState === "on"}
+            title={
+              soundState === "on" ? "Mute remote media" : "Play remote media and incoming calls"
+            }
+            onClick={() => soundRef.current?.toggle()}
+          >
+            {soundState === "on" ? "Mute" : soundState === "error" ? "Retry sound" : "Sound"}
+          </button>
           <button
             id="mic"
             type="button"

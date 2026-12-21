@@ -42,8 +42,8 @@ transferring control clears it.
 **Use a voice app from another device.** Connect through a private HTTPS
 proxy or SSH tunnel. Open the app in the remote tab, choose **Share mic**,
 check the destination and grant permission. The site can now request your
-audio. Choose **Stop mic** to end sharing. The preview supports audio-only
-Web apps in the top-level tab. Muse compatibility is unverified.
+audio. Choose **Sound** to hear incoming calls and **Mute** to silence them.
+Choose **Stop mic** to end sharing. See [audio support and limits](docs/microphone.md).
 
 **Check GPU support for local AI.** The [Windows x64 preview](docs/gpu.md)
 runs a dedicated Chrome on the host PC. Use `check.cmd` to test a WebGPU

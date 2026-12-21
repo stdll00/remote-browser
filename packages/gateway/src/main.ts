@@ -339,6 +339,7 @@ async function main(): Promise<void> {
     },
   });
   rtc = createRtcSignalRelay({
+    canListen: (viewer, tab) => isDriver(viewer) && tabs?.activeTabId === tab,
     send: browser.send,
     callBridge: (sessionId, method, args) => callAgentBridge(browser, sessionId, method, args),
     bindingNameFor: (sessionId) => agentBridgeChannel(browser, sessionId)?.rtcBindingName,

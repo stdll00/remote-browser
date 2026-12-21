@@ -15,6 +15,15 @@ document.querySelector('#listen').onclick = async () => {
     result.textContent = "Capturing";
     const stream = await capture({audio:true});
     const track = stream.getAudioTracks()[0];
+    // A call can attach a remote audio-only stream after the page and mic are live.
+    const incoming = context.createMediaStreamDestination();
+    const tone = context.createOscillator();
+    tone.connect(incoming);
+    tone.start();
+    const audio = document.createElement("audio");
+    audio.srcObject = incoming.stream;
+    document.body.append(audio);
+    await audio.play();
     const analyser = context.createAnalyser();
     context.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
@@ -52,7 +61,22 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
     await click;
     await page.getByRole("button", { name: /Stop mic/ }).waitFor();
   }
+  await page.evaluate(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      const data = this.buffer?.getChannelData(0);
+      if (
+        this.context.state === "running" &&
+        data?.length === 1024 &&
+        data.some((v) => Math.abs(v) > 0.01)
+      )
+        document.documentElement.dataset.heard = "yes";
+      start.apply(this, args);
+    };
+  });
   await share();
+  const sound = page.locator("#sound");
+  await sound.tap();
   await frame.locator("#listen").tap();
   try {
     await frame.getByText("Signal", { exact: true }).waitFor({ timeout: 7000 });
@@ -66,6 +90,10 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
     );
     throw error;
   }
+  await page.locator("html[data-heard=yes]").waitFor({ timeout: 7000 });
+  await sound.tap();
+  assert.equal(await sound.getAttribute("aria-pressed"), "false");
+  assert.equal(await button.getAttribute("aria-pressed"), "true");
   await button.tap();
   await frame.getByText("Stopped", { exact: true }).waitFor();
   const packets = count();

@@ -757,6 +757,7 @@ body,
   display: flex;
   gap: 5px;
 }
+#connection-state #sound[aria-pressed="true"],
 #connection-state #mic[aria-pressed="true"] {
   background: #b91c1c;
   color: white;

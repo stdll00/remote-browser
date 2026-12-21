@@ -6,7 +6,7 @@
  * back to that one viewer. This is required because rrweb 2.1.1 owns one PeerConnection per
  * replay-plugin instance; broadcasting offers or answers would cross-wire multiple viewers.
  */
-import type { Down, Up } from "@mirror/protocol";
+import { SOUND_PACKET_LENGTH, type Down, type Up } from "@mirror/protocol";
 import type { CdpSend, TargetEvents, TargetRef } from "./types";
 
 export const RTC_SIGNAL_BINDING_NAME = "__mirror_rtc_emit";
@@ -23,6 +23,7 @@ export interface RtcBindingEvent {
 
 export interface RtcSignalRelayOptions {
   send: CdpSend;
+  canListen?(viewerId: string, tab: string): boolean;
   /** Production's page-invisible RemoteObject bridge; unit/legacy harnesses use Runtime.evaluate. */
   callBridge?: (sessionId: string, method: "rtc", args: readonly unknown[]) => Promise<unknown>;
   bindingNameFor?: (sessionId: string) => string | undefined;
@@ -65,6 +66,7 @@ function serializedSize(value: unknown): number | undefined {
 
 function validViewerPayload(value: unknown): boolean {
   if (!isRecord(value)) return false;
+  if (value.type === "sound") return typeof value.enabled === "boolean";
   if (value.type === "close") return true;
   if (value.type === "signal") return isRecord(value.signal);
   if (value.type !== "canvas" && value.type !== "video") return false;
@@ -77,6 +79,13 @@ function validViewerPayload(value: unknown): boolean {
 
 function validAgentPayload(value: unknown): boolean {
   if (!isRecord(value)) return false;
+  if (value.type === "sound")
+    return (
+      value.pcm === null ||
+      (typeof value.pcm === "string" &&
+        value.pcm.length === SOUND_PACKET_LENGTH &&
+        /^[a-zA-Z0-9+/]+=$/.test(value.pcm))
+    );
   if (value.type === "signal") return isRecord(value.signal);
   return (
     value.type === "video-notice" &&
@@ -108,6 +117,7 @@ export function createRtcSignalRelay(options: RtcSignalRelayOptions): RtcSignalR
   const tabBySession = new Map<string, string>();
   // A viewer has at most one live Replayer generation per tab.
   const lanesByViewer = new Map<string, Map<string, string>>();
+  const listening = new Map<string, { tab: string; lane: string }>();
   let disposed = false;
 
   const report = (error: unknown) => options.onError?.(error);
@@ -128,6 +138,7 @@ export function createRtcSignalRelay(options: RtcSignalRelayOptions): RtcSignalR
 
   const removeTabLanes = (tab: string) => {
     for (const [viewerId, lanes] of lanesByViewer) {
+      if (listening.get(viewerId)?.tab === tab) listening.delete(viewerId);
       lanes.delete(tab);
       if (lanes.size === 0) lanesByViewer.delete(viewerId);
     }
@@ -161,6 +172,15 @@ export function createRtcSignalRelay(options: RtcSignalRelayOptions): RtcSignalR
     // Only a lane previously opened by this exact authenticated viewer is allowed back out to the
     // viewer connection. Production's randomized binding exists only in the isolated bridge world.
     if (lanesByViewer.get(envelope.peer)?.get(tab) !== envelope.lane) return;
+    if ((envelope.payload as { type: string }).type === "sound") {
+      const subscription = listening.get(envelope.peer);
+      if (
+        subscription?.tab !== tab ||
+        subscription.lane !== envelope.lane ||
+        !options.canListen?.(envelope.peer, tab)
+      )
+        return;
+    }
     options.sendViewer(envelope.peer, {
       t: "rtc-sig",
       tab,
@@ -171,6 +191,7 @@ export function createRtcSignalRelay(options: RtcSignalRelayOptions): RtcSignalR
   });
 
   const removeViewer = (viewerId: string) => {
+    listening.delete(viewerId);
     const lanes = lanesByViewer.get(viewerId);
     if (lanes === undefined) return;
     lanesByViewer.delete(viewerId);
@@ -195,10 +216,20 @@ export function createRtcSignalRelay(options: RtcSignalRelayOptions): RtcSignalR
       const previous = lanes.get(message.tab);
       const payloadType = (message.payload as { type: string }).type;
 
+      if (payloadType === "sound") {
+        if ((message.payload as { enabled: boolean }).enabled) {
+          if (!options.canListen?.(viewerId, message.tab)) return false;
+          listening.set(viewerId, { tab: message.tab, lane: message.lane });
+        } else {
+          if (previous !== message.lane) return false;
+          if (listening.get(viewerId)?.tab === message.tab) listening.delete(viewerId);
+        }
+      }
       // A delayed close or ICE candidate from a disposed Replayer must never replace or close
       // the current generation. Only media discovery is allowed to open a new lane.
       if (payloadType === "close") {
         if (previous !== message.lane) return false;
+        if (listening.get(viewerId)?.tab === message.tab) listening.delete(viewerId);
         lanes.delete(message.tab);
         if (lanes.size === 0) lanesByViewer.delete(viewerId);
         try {
