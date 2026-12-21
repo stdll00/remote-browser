@@ -4,6 +4,13 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.7] - 2026-12-21
+
+- Replay sandboxed applications nested inside same-origin frames. Keep the inner document interactive after a viewer reload.
+- Add **Sound** and **Mute** for media and incoming calls in the active tab. Microphone sharing remains a separate choice.
+- Approve a display from a second browser with a single-use eight-digit code. Optionally allow verified Google accounts to sign in to the gateway.
+- Refresh Android, iPhone, iPad, Windows GPU and Linux host previews.
+
 ## [0.2.0-alpha.6] - 2026-12-21
 
 - Wait for video frames before starting WebRTC capture. Empty players no longer trigger an immediate media warning in DOM view.
@@ -56,7 +63,8 @@ Notable changes to Remote Browser are recorded here.
 - Loopback-first Docker Compose deployment with generated credentials and an ephemeral profile.
 - Reproducible full-browser fidelity, OOPIF, media, security, and container acceptance gates.
 
-[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.6...HEAD
+[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.7...HEAD
+[0.2.0-alpha.7]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.7
 [0.2.0-alpha.6]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.6
 [0.2.0-alpha.5]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.5
 [0.2.0-alpha.4]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.4
