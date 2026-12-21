@@ -294,3 +294,114 @@ describe("agent canvas WebRTC adapter", () => {
     expect(tracks[1]?.stop).not.toHaveBeenCalled();
   });
 });
+
+function deferredVideo() {
+  const video = Object.assign(new EventTarget(), {
+    nodeType: 1,
+    nodeName: "VIDEO",
+    readyState: 0,
+    currentSrc: "",
+    isConnected: true,
+    error: null as MediaError | null,
+    captureStream: vi.fn(),
+  });
+  const binding = vi.fn();
+  const track = { stop: vi.fn() };
+  const stream = {
+    getTracks: () => [track],
+    getVideoTracks: () => [track],
+  } as unknown as MediaStream;
+  const plugin = {
+    initPlugin: () => ({}) as never,
+    peer: { connected: false, destroy: vi.fn() },
+    setupPeer: vi.fn(),
+    setupStream: vi.fn(() => stream),
+    startStream: vi.fn(),
+    signalReceive: vi.fn(),
+  };
+  const rtc = installCanvasRtcRecord({
+    constructors: captureRtcConstructors(globalThis),
+    signalBinding: () => binding,
+    createPlugin: () => plugin,
+  });
+  const getNode = vi.fn((_id: number) => video as unknown as Node | null);
+  rtc.plugin.getMirror?.({ nodeMirror: { getNode } } as never);
+  const request = { peer: "viewer", lane: "a", payload: { type: "video", id: 5 } };
+  const ready = () => {
+    video.readyState = 4;
+    video.dispatchEvent(new Event("loadeddata"));
+    video.dispatchEvent(new Event("playing"));
+  };
+  return { rtc, request, video, ready, getNode, binding, plugin, stream };
+}
+
+describe("videos with a delayed source", () => {
+  it("waits silently for frames and captures a late stream once on an already-connected peer", () => {
+    const { rtc, request, ready, plugin, binding, stream } = deferredVideo();
+    plugin.peer.connected = true;
+    expect(rtc.receiveSignal(request)).toBe(true);
+    expect(rtc.receiveSignal(request)).toBe(true);
+    expect(plugin.setupStream).not.toHaveBeenCalled();
+    expect(binding).not.toHaveBeenCalled();
+    ready();
+    expect(plugin.setupStream).toHaveBeenCalledExactlyOnceWith(5, undefined);
+    expect(plugin.startStream).toHaveBeenCalledExactlyOnceWith(5, stream);
+  });
+
+  it("leaves late HTTP media to native playback", () => {
+    const { rtc, request, video, ready, plugin, binding } = deferredVideo();
+    rtc.receiveSignal(request);
+    video.currentSrc = "https://media.example/live.mp4";
+    ready();
+    expect(plugin.setupStream).not.toHaveBeenCalled();
+    expect(binding).not.toHaveBeenCalled();
+  });
+
+  it.each(["closed", "removed", "remapped"])("ignores %s requests", (reason) => {
+    const { rtc, request, ready, video, getNode, plugin, binding } = deferredVideo();
+    rtc.receiveSignal(request);
+    if (reason === "closed") rtc.receiveSignal({ ...request, payload: { type: "close" } });
+    if (reason === "removed") video.isConnected = false;
+    if (reason === "remapped") getNode.mockReturnValue(null);
+    ready();
+    expect(plugin.setupStream).not.toHaveBeenCalled();
+    expect(binding).not.toHaveBeenCalled();
+  });
+
+  it("ignores a stale request for a video replaced before the viewer rebuilt", () => {
+    const { rtc, request, getNode, plugin, binding } = deferredVideo();
+    getNode.mockReturnValue(null);
+    expect(rtc.receiveSignal(request)).toBe(false);
+    expect(plugin.setupStream).not.toHaveBeenCalled();
+    expect(binding).not.toHaveBeenCalled();
+  });
+
+  it("keeps actual decode failures visible", () => {
+    const { rtc, request, video, plugin, binding } = deferredVideo();
+    rtc.receiveSignal(request);
+    video.error = { code: 3 } as MediaError;
+    video.dispatchEvent(new Event("error"));
+    expect(plugin.setupStream).not.toHaveBeenCalled();
+    expect(binding).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        ...request,
+        payload: { type: "video-notice", notice: "unavailable", id: 5 },
+      }),
+    );
+  });
+
+  it("honors a DRM block received while waiting for frames", () => {
+    const { rtc, request, ready, plugin, binding } = deferredVideo();
+    rtc.receiveSignal(request);
+    rtc.notifyVideoBlocked(5);
+    expect(binding).toHaveBeenCalledOnce();
+    ready();
+    expect(plugin.setupStream).not.toHaveBeenCalled();
+    expect(binding).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        ...request,
+        payload: { type: "video-notice", notice: "drm", id: 5 },
+      }),
+    );
+  });
+});

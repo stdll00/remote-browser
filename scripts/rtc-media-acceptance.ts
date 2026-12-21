@@ -212,6 +212,7 @@ function fixtureHtml(disableCapture: boolean): string {
     ${disableCapture ? '<script src="/disable-capture.js"></script>' : ""}</head>
     <body style="margin:0;background:#17202a;color:white;font:16px sans-serif">
       <video id="media" muted autoplay playsinline style="display:block;width:640px;height:360px;background:#000"></video>
+      <video id="placeholder" hidden muted playsinline></video>
       <p id="events">loading</p><p>tick:<span id="ticks">0</span></p>
       <script src="/fixture.js"></script>
     </body></html>`;
@@ -587,6 +588,23 @@ async function main(): Promise<void> {
       "fixed RTC binding leaked from the production inject path",
     );
 
+    // A player can fail and be replaced during startup, before WebRTC finishes negotiating.
+    await remoteValue(
+      gatewayUrl,
+      initial.tab,
+      `(() => {
+      const broken = document.createElement("video");
+      broken.id = "broken";
+      broken.src = URL.createObjectURL(new Blob(["invalid"], { type: "video/webm" }));
+      document.body.append(broken);
+    })()`,
+    );
+    const hudNotice = driver.locator("#viewer-hud-layer [data-mirror-video-notice]");
+    await hudNotice.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
+    await remoteValue(gatewayUrl, initial.tab, `document.getElementById("broken").remove()`);
+    await hudNotice.waitFor({ state: "detached", timeout: STEP_TIMEOUT_MS });
+    console.log("rtc-media: removed player warning cleared");
+
     const driverTrack = await waitForLiveTrack(driver);
     await waitFor("bidirectional SDP and ICE", () =>
       hasSignal(driverFrames, "down", "sdp") &&
@@ -610,7 +628,35 @@ async function main(): Promise<void> {
         ? sample
         : undefined;
     });
+    assert.equal(
+      await driver.locator("[data-mirror-video-notice]").count(),
+      0,
+      "an empty video or a loading MSE source triggered a media warning",
+    );
     console.log("rtc-media: SDP/ICE, remote track, and advancing frames verified");
+
+    // Attach a stream to the initially empty player after the first track is already live.
+    await remoteValue(
+      gatewayUrl,
+      initial.tab,
+      `(() => {
+      const late = document.querySelector("#placeholder");
+      late.hidden = false;
+      late.autoplay = true;
+      late.srcObject = document.querySelector("#media").captureStream();
+    })()`,
+    );
+    await waitFor("late video on the connected peer", () =>
+      driver.evaluate(() => {
+        const frame = document.querySelector<HTMLIFrameElement>("#mirror-host iframe");
+        const late = frame?.contentDocument?.querySelector<HTMLVideoElement>("#placeholder");
+        return late?.srcObject && late.currentTime > 0 && late.videoWidth > 0 ? true : undefined;
+      }),
+    );
+    assert.equal(await hudNotice.count(), 0);
+    assert.equal((await rtcDiag(driver)).open, 1);
+    await remoteValue(gatewayUrl, initial.tab, `document.querySelector("#placeholder").remove()`);
+    console.log("rtc-media: delayed video joined the connected peer");
 
     // A second read-only viewer must negotiate its own peer without perturbing the driver.
     const follower = await context.newPage();
