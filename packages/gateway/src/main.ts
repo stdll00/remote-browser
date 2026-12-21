@@ -126,6 +126,10 @@ async function main(): Promise<void> {
       throw new Error("A native session password is required");
     }
   }
+  // Keep identity-provider credentials out of the local browser process.
+  const gateEnv = { ...process.env };
+  delete process.env.MIRROR_GOOGLE_CLIENT_SECRET;
+  delete process.env.MIRROR_GOOGLE_ALLOWED_EMAILS;
   const configuredProfile = process.env.CHROME_USER_DATA_DIR;
   const managedProfile = configuredProfile === undefined;
   const userDataDir =
@@ -170,7 +174,10 @@ async function main(): Promise<void> {
     const token = mintInvite({ sid: SESSION_ID, role: "driver", exp }, sessionKey);
     return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${ACCESS_MAX_AGE_SECONDS}`;
   };
+  const sessionGuard = createSessionGuard({ key: sessionKey, sessionId: SESSION_ID });
   const accessGate = createAccessGate({
+    env: gateEnv,
+    canApprove: (request) => sessionGuard.session(request)?.role === "driver",
     // The loopback-only E2E harness bypasses the gate below and exposes direct CDP-driving
     // endpoints. Give that explicitly unsafe test mode a non-secret placeholder so production
     // can continue to fail closed when MIRROR_ACCESS_PASSWORD is absent.
@@ -180,7 +187,6 @@ async function main(): Promise<void> {
     // there is no second link to open (and no fragment to lose behind the gate redirect).
     cookiesOnSuccess: () => [driverSessionCookie()],
   });
-  const sessionGuard = createSessionGuard({ key: sessionKey, sessionId: SESSION_ID });
   const assetTokenKey = randomBytes(32);
   app.addHook("preHandler", async (request, reply) => {
     // MIRROR_E2E already exposes direct CDP-driving endpoints and is never a production mode.
@@ -194,7 +200,11 @@ async function main(): Promise<void> {
     // valid access cookie, so they never revisit /gate and never receive a session cookie —
     // leaving the page loading forever as the WS upgrade is refused. Only fill a missing
     // cookie. Never replace a rejected session token with a driver grant.
-    if (accessGate.hasValidDevice(request.raw) && !sessionGuard.hasSessionCookie(request.raw)) {
+    if (
+      !request.url.startsWith("/gate/") &&
+      accessGate.hasValidDevice(request.raw) &&
+      !sessionGuard.hasSessionCookie(request.raw)
+    ) {
       reply.header("set-cookie", driverSessionCookie());
     }
   });

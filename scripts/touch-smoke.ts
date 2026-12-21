@@ -7,6 +7,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { imeFixture, testIme } from "./ime-smoke";
+import { testDeviceApproval } from "./device-smoke";
 import { micFixture, testMicrophone } from "./mic-smoke";
 import { chromium } from "playwright";
 
@@ -141,6 +142,7 @@ async function main() {
       }
       await testMicrophone(page, app, () => audioPackets);
       await testIme(page, app);
+      await testDeviceApproval(browser, url, password);
     } finally {
       await browser.close();
     }

@@ -51,7 +51,7 @@ for image in "${images[@]}"; do
 done
 docker image save -o "$bundle/images.tar" "${images[@]}"
 cp compose.nvidia.yml LICENSE NOTICE THIRD_PARTY_NOTICES.md "$bundle/"
-cp docs/{containers,security,deployment,microphone,gpu}.md "$bundle/docs/"
+cp docs/{containers,security,deployment,microphone,gpu,sign-in}.md "$bundle/docs/"
 cp scripts/bootstrap.sh "$bundle/scripts/"
 cp deploy/start-bundle.sh "$bundle/start.sh"
 cp deploy/start-bundle.ps1 "$bundle/start.ps1"
