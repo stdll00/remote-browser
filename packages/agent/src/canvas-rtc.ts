@@ -1,4 +1,5 @@
 /** Agent-side adapter for rrweb's canvas WebRTC record plugin. */
+import { captureSound } from "./sound";
 import { RRWebPluginCanvasWebRTCRecord } from "@rrweb/rrweb-plugin-canvas-webrtc-record";
 
 export const RTC_SIGNAL_BINDING_NAME = "__mirror_rtc_emit";
@@ -25,7 +26,7 @@ interface CloseMessage {
   type: "close";
 }
 
-type RtcMessage = MediaRequest | SignalMessage | CloseMessage;
+type RtcMessage = { type: "sound"; enabled: boolean } | MediaRequest | SignalMessage | CloseMessage;
 
 interface ScopedRtcMessage {
   peer: string;
@@ -103,6 +104,8 @@ function validScopeId(value: unknown): value is string {
 
 function parsePayload(value: unknown): RtcMessage | null {
   if (!isRecord(value)) return null;
+  if (value.type === "sound" && typeof value.enabled === "boolean")
+    return { type: "sound", enabled: value.enabled };
   if (value.type === "close") return { type: "close" };
   if (value.type === "canvas" || value.type === "video") {
     if (!Number.isSafeInteger(value.id) || (value.id as number) < 0) return null;
@@ -278,6 +281,19 @@ export function installCanvasRtcRecord(options: CanvasRtcRecordOptions): CanvasR
     if (flushTimer === undefined) flushMessages();
   };
 
+  const listeners = new Map<string, ScopedRtcMessage>();
+  let stopSound: (() => void) | undefined;
+  const stopListening = (key: string) => {
+    if (listeners.delete(key) && !listeners.size) {
+      stopSound?.();
+      stopSound = undefined;
+    }
+  };
+  const broadcastSound = (pcm: string | null) => {
+    for (const listener of listeners.values())
+      send(listener.peer, listener.lane, { type: "sound", pcm });
+  };
+
   const sendVideoNotice = (
     peer: string,
     lane: string,
@@ -393,7 +409,21 @@ export function installCanvasRtcRecord(options: CanvasRtcRecordOptions): CanvasR
     const message = parseMessage(value);
     if (message === null) return false;
     const key = laneKey(message.peer, message.lane);
+    if (message.payload.type === "sound") {
+      if (!message.payload.enabled) stopListening(key);
+      else {
+        listeners.set(key, message);
+        try {
+          stopSound ??= captureSound(broadcastSound, () => broadcastSound(null));
+        } catch {
+          broadcastSound(null);
+          stopListening(key);
+        }
+      }
+      return true;
+    }
     if (message.payload.type === "close") {
+      stopListening(key);
       waiting.get(key)?.controller.abort();
       waiting.delete(key);
       disposeLane(key);

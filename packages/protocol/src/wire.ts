@@ -138,6 +138,8 @@ export type Down =
 /** Mono PCM16LE in 40 ms packets. Audio is live only, never part of replay. */
 export const MIC_SAMPLE_RATE = 24000;
 export const MIC_FRAME_SAMPLES = 960;
+export const SOUND_FRAME_SAMPLES = 1024;
+export const SOUND_PACKET_LENGTH = Math.ceil((SOUND_FRAME_SAMPLES * 2) / 3) * 4;
 export function micOrigin(url: string): string | null {
   try {
     const parsed = new URL(url);

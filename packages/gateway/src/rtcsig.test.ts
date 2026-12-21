@@ -9,7 +9,7 @@ import {
   type RtcBindingEvent,
 } from "./rtcsig";
 
-function harness() {
+function harness(canListen?: (viewer: string, tab: string) => boolean) {
   const attached = new Set<(target: TargetRef) => void>();
   const detached = new Set<(target: TargetRef) => void>();
   let bindingHandler: ((sessionId: string, event: RtcBindingEvent) => void) | undefined;
@@ -17,6 +17,7 @@ function harness() {
   const delivered: Array<{ viewerId: string; message: Extract<Down, { t: "rtc-sig" }> }> = [];
   const relay = createRtcSignalRelay({
     send,
+    canListen,
     targets: {
       onAttached: (callback) => void attached.add(callback),
       onDetached: (callback) => void detached.add(callback),
@@ -37,6 +38,36 @@ function receiverExpression(peer: string, lane: string, payload: unknown): strin
 }
 
 describe("canvas rtc-sig relay", () => {
+  it("limits playback to the subscribed driver, active tab and replay generation", async () => {
+    let driver = "owner";
+    const h = harness((viewer, tab) => viewer === driver && tab === "tab-a");
+    for (const attach of h.attached)
+      attach({ targetId: "tab-a", sessionId: "cdp-a", type: "page" });
+    const request = {
+      t: "rtc-sig",
+      tab: "tab-a",
+      lane: "one",
+      payload: { type: "sound", enabled: true },
+    } as const;
+    expect(await h.relay.handleViewer("guest", request)).toBe(false);
+    expect(await h.relay.handleViewer("owner", request)).toBe(true);
+    const pcm = Buffer.alloc(2048).toString("base64");
+    const packet = (data = pcm, lane = "one") =>
+      h.binding()?.("cdp-a", {
+        name: RTC_SIGNAL_BINDING_NAME,
+        payload: JSON.stringify({ peer: "owner", lane, payload: { type: "sound", pcm: data } }),
+      });
+    packet("bad");
+    packet(pcm, "other");
+    expect(h.delivered).toHaveLength(0);
+    packet();
+    driver = "guest";
+    packet();
+    driver = "owner";
+    await h.relay.handleViewer("owner", { ...request, payload: { type: "sound", enabled: false } });
+    packet();
+    expect(h.delivered).toHaveLength(1);
+  });
   it("targets one authenticated viewer and tab in both directions", async () => {
     const h = harness();
     const first: TargetRef = { targetId: "tab-a", sessionId: "cdp-a", type: "page" };

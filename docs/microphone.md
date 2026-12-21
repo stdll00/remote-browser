@@ -40,6 +40,21 @@ does not record the audio, add it to DOM replay or broadcast it to other viewers
 driver, active tab, origin, document and stream ID. Congested links can drop audio. Closing
 the application alone may leave capture active until you press **Stop mic**.
 
+## Hear incoming calls
+
+Choose **Sound** in the viewer toolbar, then start playback or a call on the remote
+page. **Mute** turns off incoming audio independently of **Stop mic**. Use headphones
+to reduce acoustic echo. Only the current driver can subscribe to the active tab.
+Switching tabs or losing control turns playback off.
+
+The host taps playing, unmuted HTML audio and video in the top-level document,
+including audio-only MediaStreams attached after a call starts. The return path uses
+live 24 kHz mono PCM over the authenticated connection, with a short playback buffer.
+It does not capture system sound. Protected content, cross-origin media without
+capture permission, embedded players and apps that synthesize audio directly through
+Web Audio may be silent. If the call service cannot connect from the host, there is
+no incoming stream to play.
+
 ## Compatibility
 
 This preview provides a virtual audio input to the top-level Web page. It has no OS-wide
@@ -52,4 +67,5 @@ Browser-side JavaScript and WebAssembly run on the host. Services using their ow
 run inference there. See the [host WebGPU check](gpu.md) for the native Windows and
 experimental NVIDIA container options. The standard images request no GPU.
 A faster host does not guarantee faster speech recognition. The microphone test uses a synthetic
-signal and a local Web app. Muse has not been tested directly.
+signal and a local Web app. A Muse call reached the call screen during testing, but
+the service reported a connection error before an incoming audio track arrived.

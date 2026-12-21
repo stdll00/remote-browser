@@ -27,6 +27,7 @@ type Snapshot = Extract<Down, { t: "snapshot" }>;
 type Delta = Extract<Down, { t: "delta" }>;
 
 export interface Mirror {
+  setSound(enabled: boolean): void;
   handle(msg: Down): void;
   connectionLost(): void;
   connectionRestored(): void;
@@ -60,7 +61,12 @@ export interface MirrorOpts {
 }
 
 export interface MirrorRtcOptions {
-  send(tab: TabId, lane: string, payload: CanvasRtcMessage | { type: "close" }): void;
+  onSound?(pcm: string | null): void;
+  send(
+    tab: TabId,
+    lane: string,
+    payload: CanvasRtcMessage | { type: "sound"; enabled: boolean } | { type: "close" },
+  ): void;
   create?: (options: CanvasRtcOptions) => CanvasRtc;
   createLane?: () => string;
   onError?: (error: unknown) => void;
@@ -184,6 +190,11 @@ export function createMirror(opts: MirrorOpts): Mirror {
       adaptive: opts.adaptiveBuffer,
     });
   const restoreHooks = opts.restoreHooks ?? createRebuildRestoreHooks();
+  let sound = false;
+  const setSound = (enabled: boolean) => {
+    sound = enabled;
+    if (state?.rtc) opts.rtc?.send(state.tab, state.rtc.lane, { type: "sound", enabled });
+  };
   let activeTab: TabId | null = null;
   let state: LiveState | null = null;
   let resyncRequested = false;
@@ -426,6 +437,7 @@ export function createMirror(opts: MirrorOpts): Mirror {
     resyncRequested = false;
     delete opts.container.dataset.resyncPending;
     opts.container.dataset.mirrorState = "live";
+    if (sound) setSound(true);
     opts.onSnapshotApplied?.(message);
   };
 
@@ -464,6 +476,7 @@ export function createMirror(opts: MirrorOpts): Mirror {
   renderStatus("Waiting for a snapshot…");
 
   return {
+    setSound,
     handle(msg) {
       const serverTs = (msg as Down & { serverTs?: unknown }).serverTs;
       if (typeof serverTs === "number") clock.observeServerTime(serverTs, now());
@@ -502,7 +515,11 @@ export function createMirror(opts: MirrorOpts): Mirror {
             live.rtc !== null &&
             live.rtc.lane === msg.lane
           ) {
-            live.rtc.controller.receive(msg.payload);
+            const packet = msg.payload as { type?: string; pcm?: unknown } | null;
+            if (packet?.type === "sound") {
+              if (sound && (typeof packet.pcm === "string" || packet.pcm === null))
+                opts.rtc?.onSound?.(packet.pcm);
+            } else live.rtc.controller.receive(msg.payload);
           }
           break;
         }
