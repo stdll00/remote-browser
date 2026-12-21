@@ -36,7 +36,14 @@ export function broadcastStitchSync(target: Window = window): void {
 }
 
 export function installStitchReadyListener(target: Window = window): () => void {
+  // Same-origin wrappers are recorded by the parent. They have no recorder
+  // listener of their own, but opaque descendants still need a fresh snapshot.
+  const relay = target.parent !== target && !isCrossOriginChild(target);
   const onMessage = (event: MessageEvent): void => {
+    if (relay && event.source === target.parent && event.data?.type === STITCH_SYNC_MESSAGE_TYPE) {
+      broadcastStitchSync(target);
+      return;
+    }
     if (
       typeof event.data !== "object" ||
       event.data === null ||

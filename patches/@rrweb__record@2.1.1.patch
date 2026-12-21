@@ -1,5 +1,5 @@
 diff --git a/dist/record.js b/dist/record.js
-index 0ac65f2b7908bd96d3b5f4af8a30ad8630beb6fb..7a2f4fe8b7579e8d30a04b1ff4636a36d9c2ebd9 100644
+index 0ac65f2b7908bd96d3b5f4af8a30ad8630beb6fb..119828b7931e2e9fb04e88c1e753abf20d3d296f 100644
 --- a/dist/record.js
 +++ b/dist/record.js
 @@ -95,6 +95,14 @@ const testableMethods = {
@@ -17,7 +17,27 @@ index 0ac65f2b7908bd96d3b5f4af8a30ad8630beb6fb..7a2f4fe8b7579e8d30a04b1ff4636a36
  const untaintedBaseIframeCleanup = {};
  const isAngularZonePresent = () => {
    return !!globalThis.Zone;
-@@ -4648,7 +4656,8 @@ function record(options = {}) {
+@@ -3592,7 +3600,9 @@ class IframeManager {
+     );
+     this.mirror = options.mirror;
+     if (this.recordCrossOriginIframes) {
+-      window.addEventListener("message", this.handleMessage.bind(this));
++      // Reuse one callback across checkouts. Transforming the same event twice corrupts nested node IDs.
++      this.onFrameMessage = this.handleMessage.bind(this);
++      window.addEventListener("message", this.onFrameMessage);
+     }
+   }
+   addIframe(iframeEl) {
+@@ -3621,7 +3631,7 @@ class IframeManager {
+     if (this.recordCrossOriginIframes)
+       (_a2 = iframeEl.contentWindow) == null ? void 0 : _a2.addEventListener(
+         "message",
+-        this.handleMessage.bind(this)
++        this.onFrameMessage
+       );
+     (_b = this.loadListener) == null ? void 0 : _b.call(this, iframeEl);
+     if (iframeEl.contentDocument && iframeEl.contentDocument.adoptedStyleSheets && iframeEl.contentDocument.adoptedStyleSheets.length > 0)
+@@ -4648,7 +4658,8 @@ function record(options = {}) {
        const message = {
          type: "rrweb",
          event: eventProcessor(e),

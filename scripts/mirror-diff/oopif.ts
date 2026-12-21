@@ -991,6 +991,34 @@ export async function runOopifDiff(realChromePath: string): Promise<OopifRunResu
         assert.equal(await copy.getAttribute("srcdoc"), null);
       },
     );
+
+    await runAssertion(
+      results,
+      "nested-opaque-resync",
+      "A sandboxed app inside a same-origin wrapper survives a viewer resync",
+      "nested iframe snapshot routing",
+      async () => {
+        await sourcePage.evaluate(() => {
+          const wrapper = document.createElement("iframe");
+          wrapper.id = "wrapper";
+          wrapper.srcdoc =
+            '<iframe id="app" sandbox="allow-scripts" srcdoc="&lt;button&gt;Count&lt;/button&gt;"></iframe>';
+          document.body.prepend(wrapper);
+        });
+        const app = mirrorTop(page).frameLocator("#wrapper").frameLocator("#app");
+        const visible = () =>
+          app.getByText("Count").waitFor({ timeout: childMaterializationTimeout() });
+        await visible();
+        await requestFreshSnapshot(gatewayUrl, tab.tab, snapshots);
+        await visible();
+        await sourcePage
+          .frameLocator("#wrapper")
+          .frameLocator("#app")
+          .locator("button")
+          .evaluate((button) => (button.textContent = "Updated"));
+        await app.getByText("Updated").waitFor({ timeout: ACTION_TIMEOUT_MS });
+      },
+    );
   } catch (error) {
     const cause = error instanceof Error ? error : new Error(String(error));
     await runAssertion(

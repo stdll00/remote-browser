@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   '@rrweb/record@2.1.1':
-    hash: zylrentymb7niipuo3dswvx3ty
+    hash: g6zz7hifhfxgb53oas4syhlhlu
     path: patches/@rrweb__record@2.1.1.patch
 
 importers:
@@ -42,7 +42,7 @@ importers:
         version: link:../protocol
       '@rrweb/record':
         specifier: 2.1.1
-        version: 2.1.1(patch_hash=zylrentymb7niipuo3dswvx3ty)
+        version: 2.1.1(patch_hash=g6zz7hifhfxgb53oas4syhlhlu)
       '@rrweb/rrweb-plugin-canvas-webrtc-record':
         specifier: 2.1.1
         version: 2.1.1(rrweb@2.1.1)
@@ -2330,7 +2330,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.62.2':
     optional: true
 
-  '@rrweb/record@2.1.1(patch_hash=zylrentymb7niipuo3dswvx3ty)':
+  '@rrweb/record@2.1.1(patch_hash=g6zz7hifhfxgb53oas4syhlhlu)':
     dependencies:
       '@rrweb/types': 2.1.1
       '@rrweb/utils': 2.1.1
