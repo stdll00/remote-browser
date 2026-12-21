@@ -68,8 +68,24 @@ it("allows only a signed-in owner to grant a pending device, with one cookie-bou
   const next = await post(newRequest);
   advance();
   expect((await post(poll, cookieOf(next))).statusCode).toBe(410);
-  for (let i = 0; i < 12; i++) expect((await post(newRequest)).statusCode).toBe(200);
-  expect((await post(newRequest)).statusCode).toBe(429);
+});
+it("limits both approval routes before authorization without consuming the polling budget", async () => {
+  const { app, post } = harness();
+  const owner = cookieOf(await post("/gate", "", { password: "local" }));
+  const get = () => app.inject({ url: "/gate/approve", headers: { ...headers, cookie: owner } });
+  const approve = () => post("/gate/approve", owner, { code: "bad" });
+  const start = () => post("/gate/device");
+  let device = "";
+  for (let i = 0; i < 12; i++) {
+    expect((await get()).statusCode).toBe(200);
+    expect((await approve()).statusCode).toBe(400);
+    const pairing = await start();
+    expect(pairing.statusCode).toBe(200);
+    device = cookieOf(pairing);
+  }
+  for (const request of [get, approve, start]) expect((await request()).statusCode).toBe(429);
+  for (let i = 0; i < 32; i++)
+    expect((await post("/gate/device/poll", device)).statusCode).toBe(202);
 });
 it("requires explicit HTTPS and an exact Google allowlist", async () => {
   for (const env of [
