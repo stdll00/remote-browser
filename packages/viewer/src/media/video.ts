@@ -96,29 +96,30 @@ function renderHudNotice(document: Document | undefined): HTMLElement | null {
 
 function renderVideoNotice(video: HTMLVideoElement): HTMLElement | null {
   const document = video.ownerDocument;
-  const parent = video.parentElement;
-  if (parent === null) return null;
-  const existing = parent.querySelector<HTMLElement>("[data-mirror-video-blocked='true']");
-  if (existing !== null) return existing;
+  if (video.parentElement === null) return null;
+  const rect = video.getBoundingClientRect();
+  // Keep the HUD accessible without covering surrounding controls on avatar-sized videos.
+  if (rect.width < 200 || rect.height < 80) return null;
   const notice = document.createElement("div");
   notice.dataset.mirrorVideoBlocked = "true";
   notice.setAttribute("role", "alert");
   notice.textContent = MEDIA_UNAVAILABLE_NOTICE;
-  const rect = video.getBoundingClientRect();
   Object.assign(notice.style, {
     alignItems: "center",
     background: "#111",
+    boxSizing: "border-box",
     color: "#fff",
     display: "flex",
     font: "600 14px/1.4 system-ui, sans-serif",
-    height: `${Math.max(1, rect.height)}px`,
+    height: `${rect.height}px`,
     justifyContent: "center",
     left: `${rect.left}px`,
     padding: "12px",
+    pointerEvents: "none",
     position: "fixed",
     textAlign: "center",
     top: `${rect.top}px`,
-    width: `${Math.max(1, rect.width)}px`,
+    width: `${rect.width}px`,
     zIndex: "2147483647",
   });
   document.body.appendChild(notice);
@@ -127,10 +128,16 @@ function renderVideoNotice(video: HTMLVideoElement): HTMLElement | null {
 
 export function createVideoCompositor(options: VideoCompositorOptions = {}): VideoCompositor {
   const videos = new Map<number, HTMLVideoElement>();
-  const blockedIds = new Set<number>();
-  const renderedNotices = new Set<HTMLElement>();
+  const blocked = new Map<number, () => void>();
+  let pageBlocked = false;
   let hudNotice: HTMLElement | null = null;
   let disposed = false;
+
+  const clearHud = () => {
+    if (hudNotice?.parentElement) delete hudNotice.parentElement.dataset.mediaNotice;
+    hudNotice?.remove();
+    hudNotice = null;
+  };
 
   const showBlocked = (
     id?: number,
@@ -138,7 +145,9 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
     noticeKind: VideoNotice["notice"] = "unavailable",
   ) => {
     if (disposed) return;
-    if (id !== undefined) blockedIds.add(id);
+    const video = id === undefined ? undefined : videos.get(id);
+    if (video && (!video.isConnected || !video.getClientRects().length)) return;
+    if (id !== undefined && blocked.has(id)) return;
     const notice: VideoNotice = {
       notice: noticeKind,
       message: MEDIA_UNAVAILABLE_NOTICE,
@@ -146,23 +155,40 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
       ...(cause === undefined ? {} : { cause }),
     };
     options.onNotice?.(notice);
+    if (id !== undefined && !video) return;
     hudNotice ??= renderHudNotice(options.document ?? globalThis.document);
-    if (id !== undefined) {
-      const video = videos.get(id);
-      if (video !== undefined) {
-        video.pause();
-        const rendered = renderVideoNotice(video);
-        if (rendered !== null) renderedNotices.add(rendered);
-      }
+    if (id === undefined || !video) {
+      pageBlocked = true;
+      return;
     }
+    video.pause();
+    const rendered = renderVideoNotice(video);
+    // The HUD and fixed overlay live outside the video subtree. They must follow its
+    // lifecycle even when a single-page app swaps players without a navigation.
+    const clear = () => {
+      observer.disconnect();
+      video.removeEventListener("playing", clear);
+      rendered?.remove();
+      blocked.delete(id);
+      if (!blocked.size && !pageBlocked) clearHud();
+    };
+    const observer = new MutationObserver(() => {
+      if (!video.isConnected) {
+        clear();
+        videos.delete(id);
+      }
+    });
+    blocked.set(id, clear);
+    observer.observe(video.ownerDocument, { childList: true, subtree: true });
+    video.addEventListener("playing", clear);
   };
 
   return {
     onBuild(video, id) {
       if (disposed) return "direct";
+      if (videos.get(id) !== video) blocked.get(id)?.();
       videos.set(id, video);
       prepareAutoplay(video);
-      if (blockedIds.has(id)) showBlocked(id);
       const tier = videoTier(video);
       if (tier === "direct") play(video, options.onError);
       return tier;
@@ -192,12 +218,9 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const notice of renderedNotices) notice.remove();
-      renderedNotices.clear();
-      hudNotice?.remove();
-      hudNotice = null;
+      for (const clear of blocked.values()) clear();
+      clearHud();
       videos.clear();
-      blockedIds.clear();
     },
   };
 }

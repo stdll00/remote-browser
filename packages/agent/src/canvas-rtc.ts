@@ -34,6 +34,7 @@ interface ScopedRtcMessage {
 }
 
 interface DestroyablePeer {
+  readonly connected?: boolean;
   destroy(error?: Error): void;
 }
 
@@ -48,6 +49,7 @@ interface RecordPluginAdapter {
   initPlugin(): InitializedRecordPlugin;
   setupPeer(source?: WindowProxy): unknown;
   setupStream(id: number, rootId?: number): boolean | MediaStream;
+  startStream?(id: number, stream: MediaStream): void;
   signalReceive(signal: RTCSessionDescriptionInit): void;
   peer?: DestroyablePeer | null;
 }
@@ -232,6 +234,17 @@ export function installCanvasRtcRecord(options: CanvasRtcRecordOptions): CanvasR
   const scope = options.scope ?? globalThis;
   const pendingMessages: unknown[] = [];
   const lanes = new Map<string, Lane>();
+  // A video can stay empty for the entire page lifetime. Do not retain removed DOM nodes
+  // or create a peer until there are frames to capture.
+  const waiting = new Map<
+    string,
+    {
+      peer: string;
+      lane: string;
+      videos: WeakMap<HTMLVideoElement, () => void>;
+      controller: AbortController;
+    }
+  >();
   const blockedVideoIds = new Set<number>();
   let allVideoBlocked = false;
   let mirrors: RecordMirrors | null = null;
@@ -338,41 +351,97 @@ export function installCanvasRtcRecord(options: CanvasRtcRecordOptions): CanvasR
     return state;
   };
 
+  const waitForVideo = (
+    key: string,
+    video: HTMLVideoElement,
+    message: ScopedRtcMessage,
+    id: number,
+  ) => {
+    let pending = waiting.get(key);
+    if (!pending) {
+      pending = {
+        peer: message.peer,
+        lane: message.lane,
+        videos: new WeakMap(),
+        controller: new AbortController(),
+      };
+      waiting.set(key, pending);
+    }
+    const { videos, controller } = pending;
+    const resume = () => {
+      // Encryption may have been reported before the first frame. Never reopen that stream.
+      if (controller.signal.aborted || allVideoBlocked || blockedVideoIds.has(id)) return;
+      if (mirrors?.nodeMirror.getNode(id) === video) receiveSignal(message);
+    };
+    const listening = videos.has(video);
+    videos.set(video, resume);
+    if (listening) return;
+
+    const events = ["loadeddata", "playing", "error"];
+    const onReady = () => {
+      if (video.readyState < 2 && !video.error) return;
+      for (const event of events) video.removeEventListener(event, onReady);
+      const latest = videos.get(video);
+      videos.delete(video);
+      latest?.();
+    };
+    for (const event of events)
+      video.addEventListener(event, onReady, { signal: controller.signal });
+  };
+
   const receiveSignal = (value: unknown): boolean => {
     const message = parseMessage(value);
     if (message === null) return false;
     const key = laneKey(message.peer, message.lane);
     if (message.payload.type === "close") {
+      waiting.get(key)?.controller.abort();
+      waiting.delete(key);
       disposeLane(key);
       return true;
     }
 
-    const state = createLane(message.peer, message.lane);
+    const request = message.payload;
     try {
-      if (message.payload.type === "signal") {
-        const signal = message.payload.signal;
+      if (request.type === "signal") {
+        const state = createLane(message.peer, message.lane);
+        const signal = request.signal;
         withCapturedRtc(scope, options.constructors, () => state.plugin.signalReceive(signal));
         return true;
       }
 
-      const request = message.payload;
+      const node = mirrors?.nodeMirror.getNode(request.id) ?? null;
       if (request.type === "video") {
+        // A replay of an older snapshot can request a video already replaced by the page.
+        if (node === null || node.isConnected === false) return false;
         if (allVideoBlocked || blockedVideoIds.has(request.id)) {
           sendVideoNotice(message.peer, message.lane, "drm", request.id);
-          if (state.streams.size === 0) disposeLane(key);
           return false;
         }
+        if (node.nodeName.toLowerCase() === "video") {
+          const video = node as HTMLVideoElement;
+          // A late URL takes the viewer's direct playback path. srcObject takes precedence.
+          if (!video.srcObject && /^https?:/i.test(video.currentSrc)) return true;
+          if (video.error) {
+            sendVideoNotice(message.peer, message.lane, "unavailable", request.id);
+            return false;
+          }
+          // rrweb caches the result of captureStream, including an empty stream. Wait for
+          // HAVE_CURRENT_DATA before the first attempt, then recheck the mirror and DRM.
+          if (video.readyState < 2) {
+            waitForVideo(key, video, message, request.id);
+            return true;
+          }
+        }
       }
-      const node = mirrors?.nodeMirror.getNode(request.id) ?? null;
       // The 2.1.1 plugin's iframe postMessage protocol has no peer id. Refuse an ambiguous
       // cross-frame request rather than cross-wiring two authenticated viewers into one peer.
       if (!canCapture(node)) {
         if (request.type === "video") {
           sendVideoNotice(message.peer, message.lane, "unavailable", request.id);
         }
-        if (state.streams.size === 0) disposeLane(key);
         return false;
       }
+      const state = createLane(message.peer, message.lane);
       const stream = withCapturedRtc(scope, options.constructors, () =>
         state.plugin.setupStream(request.id, request.rootId),
       );
@@ -384,7 +453,13 @@ export function installCanvasRtcRecord(options: CanvasRtcRecordOptions): CanvasR
         if (state.streams.size === 0) disposeLane(key);
         return false;
       }
-      state.streams.add(stream);
+      // rrweb only flushes its stream map at peer connect. A second video may finish
+      // loading after a canvas or another video already established this connection.
+      if (!state.streams.has(stream)) {
+        state.streams.add(stream);
+        if (state.plugin.peer?.connected)
+          state.plugin.startStream?.(request.rootId || request.id, stream);
+      }
       return true;
     } catch (error) {
       if (message.payload.type === "video") {
@@ -392,7 +467,7 @@ export function installCanvasRtcRecord(options: CanvasRtcRecordOptions): CanvasR
           error instanceof DOMException && error.name === "SecurityError" ? "drm" : "unavailable";
         sendVideoNotice(message.peer, message.lane, notice, message.payload.id);
       }
-      if (state.streams.size === 0) disposeLane(key);
+      if (lanes.get(key)?.streams.size === 0) disposeLane(key);
       options.onError?.(error);
       return false;
     }
@@ -421,8 +496,9 @@ export function installCanvasRtcRecord(options: CanvasRtcRecordOptions): CanvasR
     notifyVideoBlocked(id) {
       if (id === undefined) allVideoBlocked = true;
       else blockedVideoIds.add(id);
-      for (const state of lanes.values()) {
-        sendVideoNotice(state.peer, state.lane, "drm", id);
+      for (const state of lanes.values()) sendVideoNotice(state.peer, state.lane, "drm", id);
+      for (const [key, state] of waiting) {
+        if (!lanes.has(key)) sendVideoNotice(state.peer, state.lane, "drm", id);
       }
     },
   };
