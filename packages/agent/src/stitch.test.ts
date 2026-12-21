@@ -158,6 +158,20 @@ describe("stitch-sync", () => {
     expect(child.window.postMessage).toHaveBeenCalledWith({ type: STITCH_SYNC_MESSAGE_TYPE }, "*");
   });
 
+  it("relays parent sync across a same-origin wrapper only once", () => {
+    const top = windowHarness();
+    const child = windowHarness();
+    const wrapper = windowHarness([child.window], top.window);
+    const remove = installStitchReadyListener(wrapper.window);
+    const request = { type: STITCH_SYNC_MESSAGE_TYPE };
+    wrapper.dispatch(request, child.window);
+    expect(child.window.postMessage).not.toHaveBeenCalled();
+    wrapper.dispatch(request, top.window);
+    remove();
+    wrapper.dispatch(request, top.window);
+    expect(child.window.postMessage).toHaveBeenCalledOnce();
+  });
+
   it("broadcasts only to immediate child browsing contexts", () => {
     const first = windowHarness();
     const second = windowHarness();
