@@ -95,12 +95,45 @@ describe("P2 viewer tab strip", () => {
     ]);
   });
 
+  it("offers the driver a reversible pin for the active tab and hides competing controls", () => {
+    const send = vi.fn();
+    function render(pinned: boolean, canManage: boolean) {
+      return children(
+        TabStrip({
+          tabs: [
+            { id: "a", title: "First", url: "", active: false },
+            { id: "b", title: "Second", url: "", active: true, pinned },
+          ],
+          send,
+          canManage,
+        }),
+      );
+    }
+    const pin = render(false, true).find((node) => node.props.id === "pin-tab")!;
+    expect(pin.props["aria-pressed"]).toBe(false);
+    (pin.props.onClick as () => void)();
+    expect(send).toHaveBeenCalledWith({ t: "nav", tab: "b", action: "pin" });
+
+    const locked = render(true, true);
+    expect(locked.filter((node) => node.props.role === "tab")).toHaveLength(1);
+    expect(
+      locked.some((node) => node.props.id === "new-tab" || node.props.className === "tab-close"),
+    ).toBe(false);
+    const unpin = locked.find((node) => node.props.id === "pin-tab")!;
+    expect(unpin.props["aria-pressed"]).toBe(true);
+    (unpin.props.onClick as () => void)();
+    expect(send).toHaveBeenCalledWith({ t: "nav", tab: "b", action: "unpin" });
+    expect(render(true, false).find((node) => node.props.id === "pin-tab")?.props.disabled).toBe(
+      true,
+    );
+  });
+
   it("keeps New tab enabled and sends newtab when there are no tabs", () => {
     const sent: Up[] = [];
     const tree = TabStrip({ tabs: [], send: (message) => sent.push(message) });
     const newTab = children(tree).find((node) => node.props.id === "new-tab");
 
-    expect(newTab?.props.disabled).toBeUndefined();
+    expect(newTab?.props.disabled).toBe(false);
     (newTab?.props.onClick as () => void)();
 
     expect(sent).toEqual([{ t: "nav", tab: "", action: "newtab" }]);

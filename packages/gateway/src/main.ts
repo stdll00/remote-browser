@@ -229,17 +229,31 @@ async function main(): Promise<void> {
   const chaosRandom = seededRandom(process.env.P2_DIFF_CHAOS_SEED);
 
   let viewport: ReturnType<typeof createViewportAgreement>;
+  const pendingJoins = new Set<string>();
   const roles = createRoleManager({
+    onPinChange(viewerId, tab, enabled) {
+      tabs?.setFocus(tab, enabled);
+      if (enabled) {
+        // A device taking ownership of this tab cannot inherit another mic.
+        for (const id of viewersById.keys()) {
+          if (id !== viewerId && selectedTab(id) === tab) mic.removeViewer(id);
+        }
+      } else if (viewersById.has(viewerId)) {
+        mic.removeViewer(viewerId);
+        pendingJoins.add(viewerId);
+      }
+    },
     onDriverChange(change) {
       mic.removeViewer(change.from);
-      if (change.viewport !== undefined) viewport.handle(change.to, change.viewport);
+      if (change.viewport && !roles.isPinned(change.viewport.tab))
+        viewport.handle(change.to, change.viewport);
     },
   });
   const isDriver = (viewerId: string): boolean => roles.isDriver(viewerId);
   const mic = createMicrophoneRelay({
     isDriver,
     destination(tab) {
-      if (tabs?.activeTabId !== tab) return;
+      if (tabs?.activeTabId !== tab && !roles.isPinned(tab)) return;
       const session = targets.get(tab)?.sessionId;
       const url = targetInfo.get(tab)?.url;
       if (!session || !url) return;
@@ -277,9 +291,46 @@ async function main(): Promise<void> {
     viewportFor: (tabId) => viewport.viewportFor(tabId),
   });
 
+  const selectedTab = (id: string) => roles.pinFor(id) ?? tabs?.activeTabId;
+  const canOperate = (id: string, tab: string) =>
+    isDriver(id) && selectedTab(id) === tab && (!roles.isPinned(tab) || roles.pinFor(id) === tab);
+  function sendTabs(
+    id: string,
+    viewer: ViewerConn,
+    message: Extract<Down, { t: "tabs" }>,
+    initial = false,
+  ) {
+    const pin = roles.pinFor(id);
+    const selected = pin && message.tabs.find((tab) => tab.id === pin);
+    if (pin && !selected) return;
+    const down: Down = selected
+      ? { t: "tabs", tabs: [{ ...selected, active: true, pinned: true, reserved: false }] }
+      : message;
+    viewer.send(down, encodeMsg(down));
+    const rejoining = pendingJoins.delete(id);
+    const current = selectedTab(id);
+    if (current && (initial || rejoining)) {
+      const chrome = navigation.chromeFor(current);
+      if (chrome) viewer.send(chrome, encodeMsg(chrome));
+    }
+    if (rejoining) viewer.sendJoinPayload();
+  }
+
   const ws = createWsServer({
     server: app.server,
-    hubs: () => tabs?.hubs() ?? [],
+    // Join and backpressure recovery must start with the selected page only.
+    hubs(viewer) {
+      const tab = selectedTab(viewerIds.get(viewer)!);
+      const hub = tab && tabs?.hubFor(tab);
+      return hub ? [hub] : [];
+    },
+    accepts(viewer, msg) {
+      if (!("tab" in msg)) return true;
+      const id = viewerIds.get(viewer)!;
+      if (msg.t === "filepick") return canOperate(id, msg.tab);
+      if (msg.t === "chrome" && !roles.pinFor(id)) return true;
+      return selectedTab(id) === msg.tab;
+    },
     authorizeUpgrade: (request) =>
       matchesViewerOrigin(request.headers) &&
       (e2eMode || (accessGate.authorizeUpgrade(request) && sessionGuard.authorizeUpgrade(request))),
@@ -299,24 +350,33 @@ async function main(): Promise<void> {
       const viewerId = `dev-${nextViewerId++}`;
       viewerIds.set(viewer, viewerId);
       const invite = sessionGuard.session(request);
+      const inviteRole =
+        invite?.role ?? (e2eMode && connectedViewerIds.size === 0 ? "driver" : "viewer");
       roles.connect({
         sessionId: SESSION_ID,
-        inviteRole:
-          invite?.role ?? (e2eMode && connectedViewerIds.size === 0 ? "driver" : "viewer"),
+        inviteRole,
         viewerId,
         send: (message, serialized) => {
-          if (message.t === "hello" && browser.gpu) {
-            const hello = { ...message, gpu: browser.gpu };
+          if (message.t === "hello") {
+            const hello: Down = {
+              ...message,
+              canPin: inviteRole === "driver",
+              ...(browser.gpu ? { gpu: browser.gpu } : {}),
+            };
             return viewer.send(hello, encodeMsg(hello));
           }
           return viewer.send(message, serialized);
         },
       });
+      // Restore the device preference before Fanout chooses a join payload.
+      // A target ID is only a preference. It never grants a viewer control.
+      const pin = new URLSearchParams(request.url?.split("?")[1]).get("pin");
+      if (pin && tabs?.hubFor(pin)) roles.setPin(viewerId, pin);
       viewersById.set(viewerId, viewer);
       connectedViewerIds.add(viewerId);
       void tabs
         ?.tabsMessage()
-        .then((message) => viewer.send(message, encodeMsg(message)))
+        .then((message) => sendTabs(viewerId, viewer, message, true))
         .catch((error: unknown) => {
           if (!stopping) console.error("initial tabs message failed", error);
         });
@@ -327,18 +387,28 @@ async function main(): Promise<void> {
       mic.removeViewer(viewerId);
       rtc?.removeViewer(viewerId);
       viewport.removeViewer(viewerId);
-      roles.disconnect(viewerId);
       viewersById.delete(viewerId);
+      pendingJoins.delete(viewerId);
+      roles.disconnect(viewerId);
       connectedViewerIds.delete(viewerId);
     },
   });
 
   const publish = (down: Down): void => {
+    if (down.t === "tabs") {
+      for (const [id, viewer] of viewersById) sendTabs(id, viewer, down);
+      return;
+    }
     if (down.t === "snapshot") viewport.noteSnapshot(down);
+    if (down.t === "mode" && down.viewport) {
+      viewport.noteSnapshot({ tab: down.tab, epoch: down.viewport.epoch, reason: "viewport" });
+    }
     ws.fanout.publish(down);
   };
   publishClipboard = publish;
   tabs = createTabLifecycle({
+    isPinned: roles.isPinned,
+    releasePin: roles.releaseTab,
     browser,
     agentLink: agent,
     sessionId: SESSION_ID,
@@ -349,7 +419,7 @@ async function main(): Promise<void> {
     },
   });
   rtc = createRtcSignalRelay({
-    canListen: (viewer, tab) => isDriver(viewer) && tabs?.activeTabId === tab,
+    canListen: canOperate,
     send: browser.send,
     callBridge: (sessionId, method, args) => callAgentBridge(browser, sessionId, method, args),
     bindingNameFor: (sessionId) => agentBridgeChannel(browser, sessionId)?.rtcBindingName,
@@ -403,9 +473,23 @@ async function main(): Promise<void> {
   }
 
   async function handleAuthorizedUp(viewerId: string, msg: Up): Promise<void> {
+    if (msg.t === "nav" && (msg.action === "pin" || msg.action === "unpin")) {
+      if (msg.action === "pin" && msg.tab === tabs?.activeTabId && tabs?.hubFor(msg.tab)) {
+        roles.setPin(viewerId, msg.tab);
+      } else if (msg.action === "unpin" && roles.pinFor(viewerId) === msg.tab) {
+        roles.setPin(viewerId);
+      }
+      return;
+    }
+    const changesTab =
+      msg.t === "nav" &&
+      (msg.action === "newtab" || msg.action === "activate" || msg.action === "close");
+    if ("tab" in msg && msg.t !== "rtc-sig" && !changesTab && msg.tab !== selectedTab(viewerId))
+      return;
     if (msg.t === "mic") return mic.handle(viewerId, msg);
     if (msg.t === "rtc-sig") {
-      await rtc?.handleViewer(viewerId, msg);
+      const closing = (msg.payload as { type?: unknown } | null)?.type === "close";
+      if (closing || selectedTab(viewerId) === msg.tab) await rtc?.handleViewer(viewerId, msg);
       return;
     }
     if (msg.t === "resync-req") {
@@ -427,8 +511,8 @@ async function main(): Promise<void> {
         if (!url) return;
         msg = { ...msg, url };
       }
-      mic.stop();
-      if (msg.action === "newtab" || msg.action === "close" || msg.action === "activate") {
+      mic.removeViewer(viewerId);
+      if (changesTab) {
         await tabs?.handle(msg);
       } else {
         await navigation.handle(msg);

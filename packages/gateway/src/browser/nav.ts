@@ -45,6 +45,7 @@ interface PageState {
 }
 
 export interface NavigationController {
+  chromeFor(tabId: string): ChromeMsg | undefined;
   documentFor(tabId: string): number | undefined;
   handle(msg: NavMsg): Promise<void>;
   dispose(): void;
@@ -135,6 +136,8 @@ export function createNavHandler(
         return;
       case "newtab":
       case "close":
+      case "pin":
+      case "unpin":
       case "activate":
         // These actions belong to P2-TABS-G. Keeping them out of Page navigation prevents this
         // path from guessing at target-lifecycle behavior before browser bookkeeping completes.
@@ -162,18 +165,18 @@ export function createNavigationController(
   let disposed = false;
   let nextDocumentId = 0;
 
+  const chrome = (state: PageState): ChromeMsg => ({
+    t: "chrome",
+    tab: state.target.targetId,
+    url: state.url,
+    documentId: state.documentId,
+    loading: state.loading,
+    ...(state.unreachable ? { unreachable: true } : {}),
+    canBack: state.canBack,
+    canFwd: state.canFwd,
+  });
   const emitState = (state: PageState): void => {
-    if (disposed) return;
-    emit({
-      t: "chrome",
-      tab: state.target.targetId,
-      url: state.url,
-      documentId: state.documentId,
-      loading: state.loading,
-      ...(state.unreachable ? { unreachable: true } : {}),
-      canBack: state.canBack,
-      canFwd: state.canFwd,
-    });
+    if (!disposed) emit(chrome(state));
   };
 
   const refreshHistory = async (state: PageState, useHistoryUrl = false): Promise<void> => {
@@ -288,6 +291,10 @@ export function createNavigationController(
     },
   );
   return {
+    chromeFor(tabId) {
+      const state = pagesByTab.get(tabId);
+      return state && chrome(state);
+    },
     documentFor: (tabId) => pagesByTab.get(tabId)?.documentId,
     handle,
     dispose() {

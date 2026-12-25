@@ -25,6 +25,32 @@ sign-in flows are outside this preview. Each preview build has a disposable
 signing key. Uninstall a previous preview before installing a different build.
 This deletes its local app data.
 
+### Pin a tab on the host
+
+Update the gateway and its bundled viewer together. The Android app loads the
+controls from the gateway, so an existing installation can use **Pin tab**
+without reinstalling the APK. The alpha.7 gateway predates this control.
+
+1. Sign in with full access on Android, open the tab you want and tap **Pin tab**.
+   This device now stays on that tab. You can navigate and reload within it.
+   The host uses Chromium focus emulation so the page stays visible and focused
+   to scripts while a PC brings another tab to the front.
+2. On the PC, connect to the same gateway with full access. Choose another
+   tab or use **+**. You can operate both pages at once. The pinned tab shows
+   **In use** on the PC and is read-only there. Only the device that pinned
+   it can change its viewport or send input to it.
+3. Tap **Unpin** on Android to follow the shared tab again. If the PC is
+   driving the shared tab, it keeps control.
+
+The app remembers a tab ID per gateway. Disconnecting releases control and
+focus. On reconnect, the app requests the same tab if it still exists and
+is available. Closing the target or restarting the gateway ends the pin.
+The web viewer also supports pinning, with a preference per browser tab.
+
+Read-only invites cannot pin. All devices still share a browser profile and
+login state. Pinning doesn't restrict URLs or keep Android awake. A popup
+opens separately, so unpin to interact with it from the same device.
+
 ## Echo Show 8, first and second generations
 
 Use Silk on the display and open the trusted HTTPS address directly. The

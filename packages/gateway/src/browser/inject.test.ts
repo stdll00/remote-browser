@@ -137,6 +137,28 @@ describe("injectAgent", () => {
     expect(vi.isMockFunction(browser.send)).toBe(false);
   });
 
+  it("rebinds a new tab when navigation replaces the initial isolated context", async () => {
+    const browser = new RecordingBrowser();
+    const initialSend = browser.send;
+    let replacement = false;
+    browser.send = async (session, method, params) => {
+      const result = await initialSend(session, method, params);
+      if (method === "Runtime.addBinding" && !replacement) {
+        replacement = true;
+        throw new Error("Cannot find execution context with given executionContextId");
+      }
+      if (method === "Page.createIsolatedWorld" && replacement) return { executionContextId: 202 };
+      return result;
+    };
+    await injectAgent(browser, { targetId: "new", sessionId: "cdp", type: "page" });
+    const calls = (method: string) => browser.calls.filter((call) => call.method === method);
+    expect(calls("Page.getFrameTree")).toHaveLength(2);
+    expect(calls("Page.addScriptToEvaluateOnNewDocument")).toHaveLength(3);
+    expect(calls("Runtime.addBinding").map((call) => call.params?.executionContextId)).toEqual([
+      101, 202, 202,
+    ]);
+  });
+
   it("prunes a detached flat session from the browser-lifetime injection map", async () => {
     const browser = new RecordingBrowser();
     const target: TargetRef = { targetId: "frame-1", sessionId: "session-1", type: "iframe" };

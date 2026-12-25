@@ -31,6 +31,11 @@ describe("SEC-2 roles", () => {
         forward,
       ),
     ).toBe("dropped");
+    for (const action of ["pin", "unpin"] as const) {
+      expect(await roles.routeUp("viewer", { t: "nav", tab: "t1", action }, forward)).toBe(
+        "dropped",
+      );
+    }
     expect(forward).not.toHaveBeenCalled();
     expect(roles.role("viewer")).toBe("viewer");
   });
@@ -50,6 +55,52 @@ describe("SEC-2 roles", () => {
     expect(await roles.routeUp("viewer", rtc, forward)).toBe("forwarded");
     expect(forward).toHaveBeenCalledWith(rtc);
     expect(await roles.routeUp("viewer", key, forward)).toBe("dropped");
+  });
+
+  it("separates pin owners from the shared driver and refuses cross-tab input", async () => {
+    const onPinChange = vi.fn();
+    const roles = createRoleManager({ onPinChange });
+    const forward = vi.fn();
+    for (const viewerId of ["android", "pc", "guest"]) {
+      roles.connect({
+        sessionId: "s1",
+        inviteRole: viewerId === "guest" ? "viewer" : "driver",
+        viewerId,
+        ...collector(),
+      });
+    }
+    expect(roles.setPin("guest", "t1")).toBe(false);
+    expect(roles.setPin("android", "t1")).toBe(true);
+    expect(roles.setPin("pc", "t1")).toBe(false);
+    expect(roles.isDriver("pc")).toBe(true);
+    expect(roles.isDriver("android")).toBe(true);
+    expect(roles.isDriver("guest")).toBe(false);
+    expect(await roles.routeUp("android", key, forward)).toBe("forwarded");
+    expect(await roles.routeUp("pc", key, forward)).toBe("dropped");
+    expect(await roles.routeUp("pc", { ...key, tab: "t2" }, forward)).toBe("forwarded");
+    expect(await roles.routeUp("android", { ...key, tab: "t2" }, forward)).toBe("dropped");
+    for (const action of ["activate", "close", "newtab"] as const) {
+      expect(await roles.routeUp("android", { t: "nav", tab: "t1", action }, forward)).toBe(
+        "dropped",
+      );
+    }
+    expect(await roles.routeUp("pc", { t: "nav", tab: "t1", action: "close" }, forward)).toBe(
+      "dropped",
+    );
+    expect(await roles.routeUp("pc", { t: "nav", tab: "t1", action: "newtab" }, forward)).toBe(
+      "forwarded",
+    );
+    expect(await roles.routeUp("pc", { t: "driver-transfer", to: "android" }, forward)).toBe(
+      "dropped",
+    );
+    roles.releaseTab("t1");
+    expect(roles.isDriver("android")).toBe(false);
+    expect(roles.isDriver("pc")).toBe(true);
+    expect(roles.isPinned("t1")).toBe(false);
+    expect(roles.setPin("android", "t2")).toBe(true);
+    roles.disconnect("android");
+    expect(roles.isPinned("t2")).toBe(false);
+    expect(onPinChange).toHaveBeenLastCalledWith("android", "t2", false);
   });
 
   it("enforces one driver and broadcasts presence plus the current driver", () => {

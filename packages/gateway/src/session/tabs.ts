@@ -3,8 +3,8 @@
  * (Viewer half P2-TABS-V = viewer/src/chrome/tabstrip.tsx, viewer domain.)
  *
  * A tab is a top-level `page` target. Every attached page owns a TabHub and continuously
- * ingests its agent stream, including while it is in the background. Only the activated tab's
- * live hub output is published; activation publishes its canonical join payload first.
+ * ingests its agent stream in the background. Publish live updates for the shared tab and
+ * device pins. Each viewer receives updates only for its own selection.
  */
 import type { AgentLink } from "../types";
 import type { Down, Up } from "@mirror/protocol";
@@ -29,6 +29,8 @@ export interface TabLifecycleOpts {
   sessionId: string;
   assetTokenKey: Buffer;
   publish(msg: Down): void;
+  isPinned?(tabId: string): boolean;
+  releasePin?(tabId: string): void;
   rewrite?: RewriteStage;
   debounceMs?: number;
   createHub?: (target: TargetRef) => TabHub;
@@ -37,6 +39,7 @@ export interface TabLifecycleOpts {
 
 export interface TabLifecycle {
   readonly activeTabId: string | undefined;
+  setFocus(tabId: string, enabled: boolean): void;
   readonly size: number;
   hubs(): IterableIterator<TabHub>;
   hubFor(tabId: string): TabHub | undefined;
@@ -75,6 +78,7 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
   const targetInfo = new Map<string, BrowserTargetInfo>();
   const order: string[] = [];
   let activeTabId: string | undefined;
+  let pending = Promise.resolve();
   let disposed = false;
   let broadcastTimer: ReturnType<typeof setTimeout> | undefined;
   let broadcastVersion = 0;
@@ -130,13 +134,20 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
               url: info?.url ?? "",
               title: info?.title ?? "",
               ...(favicon === undefined ? {} : { favicon }),
-              active: tabId === activeTabId,
             };
           })(),
         ];
       }),
     );
-    return { t: "tabs", tabs: metadata };
+    // Read the selection once after all asynchronous favicon lookups.
+    return {
+      t: "tabs",
+      tabs: metadata.map((tab) => ({
+        ...tab,
+        active: tab.id === activeTabId,
+        ...(opts.isPinned?.(tab.id) ? { reserved: true } : {}),
+      })),
+    };
   };
 
   const publishTabs = async (version: number): Promise<void> => {
@@ -171,6 +182,23 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
     if (changed) publishCatchUp(state);
   };
 
+  const focus = (state: TabState, enabled: boolean) =>
+    opts.browser.send(state.target.sessionId, "Emulation.setFocusEmulationEnabled", { enabled });
+
+  const setFocus = (tabId: string, enabled: boolean) => {
+    const state = tabs.get(tabId);
+    if (!state || disposed) return;
+    // Chromium has one foreground tab. Focus emulation keeps a pinned page
+    // visible to its scripts while the PC brings another tab to the front.
+    void focus(state, enabled).catch((error) => {
+      if (!disposed && tabs.get(tabId) === state) {
+        report(error);
+        if (enabled) opts.releasePin?.(tabId);
+      }
+    });
+    scheduleTabsBroadcast();
+  };
+
   const remove = (tabId: string): { wasActive: boolean; neighbor?: string } => {
     const index = order.indexOf(tabId);
     const wasActive = activeTabId === tabId;
@@ -179,6 +207,7 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
     if (index >= 0) order.splice(index, 1);
     const neighbor = wasActive ? (order[index] ?? order[index - 1]) : undefined;
     if (wasActive) activeTabId = undefined;
+    opts.releasePin?.(tabId);
     scheduleTabsBroadcast();
     return { wasActive, ...(neighbor === undefined ? {} : { neighbor }) };
   };
@@ -243,6 +272,7 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
     tabs.set(target.targetId, state);
     if (!order.includes(target.targetId)) order.push(target.targetId);
     activeTabId ??= target.targetId;
+    if (opts.isPinned?.(target.targetId)) setFocus(target.targetId, true);
     hub.onNeedSnapshot(() =>
       opts.agentLink.sendCmd(target.targetId, { cmd: "snapshot" }).then((result) => {
         if (!result.ok) throw new Error(result.err ?? "snapshot command failed");
@@ -255,7 +285,18 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
         for await (const msg of opts.agentLink.msgs(target.targetId)) {
           if (disposed || tabs.get(target.targetId) !== state) return;
           for (const down of hub.ingest(msg)) {
-            if (activeTabId === target.targetId && hub.mode === "dom") opts.publish(down);
+            if (activeTabId !== target.targetId && !opts.isPinned?.(target.targetId)) continue;
+            if (hub.mode === "dom") opts.publish(down);
+            else if (down.t === "snapshot" && down.reason === "viewport" && hub.viewport) {
+              // Negotiate geometry without replacing the live canvas with a DOM replay.
+              const { w, h } = hub.viewport;
+              opts.publish({
+                t: "mode",
+                tab: target.targetId,
+                mode: "px",
+                viewport: { epoch: down.epoch, w, h },
+              });
+            }
           }
         }
       } catch (error) {
@@ -268,6 +309,7 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
     get activeTabId() {
       return activeTabId;
     },
+    setFocus,
     get size() {
       return tabs.size;
     },
@@ -278,23 +320,29 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
       return tabs.get(tabId)?.hub;
     },
     tabsMessage,
-    async handle(msg) {
-      switch (msg.action) {
-        case "newtab":
-          await create(msg.url);
-          return;
-        case "close":
-          await close(msg.tab);
-          return;
-        case "activate":
-          await activate(msg.tab);
-          return;
-        case "go":
-        case "back":
-        case "fwd":
-        case "reload":
-          throw new Error(`navigation action ${msg.action} belongs to P1-NAV-G`);
-      }
+    handle(msg) {
+      // WebSocket callbacks can overlap while CDP is still processing an activation.
+      const result = pending.then(() => {
+        if (disposed) return;
+        if (msg.action === "pin" || msg.action === "unpin")
+          throw new Error("pinning belongs to the viewer session");
+        if (msg.action === "close" && opts.isPinned?.(msg.tab)) return;
+        switch (msg.action) {
+          case "newtab":
+            return create(msg.url);
+          case "close":
+            return close(msg.tab);
+          case "activate":
+            return activate(msg.tab);
+          case "go":
+          case "back":
+          case "fwd":
+          case "reload":
+            throw new Error(`navigation action ${msg.action} belongs to P1-NAV-G`);
+        }
+      });
+      pending = result.catch(() => undefined);
+      return result;
     },
     dispose() {
       if (disposed) return;
@@ -302,6 +350,9 @@ export function createTabLifecycle(opts: TabLifecycleOpts): TabLifecycle {
       broadcastVersion += 1;
       if (broadcastTimer !== undefined) clearTimeout(broadcastTimer);
       broadcastTimer = undefined;
+      for (const [id, state] of tabs) {
+        if (opts.isPinned?.(id)) void focus(state, false).catch(report);
+      }
       tabs.clear();
       targetInfo.clear();
       order.splice(0);

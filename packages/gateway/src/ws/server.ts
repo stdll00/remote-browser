@@ -63,6 +63,7 @@ export class Fanout {
   constructor(
     private readonly batchMs = DEFAULT_BATCH_MS,
     chaos?: DeltaChaosOptions,
+    private readonly accepts?: (viewer: ViewerConn, msg: Down) => boolean,
   ) {
     if (!Number.isSafeInteger(batchMs) || batchMs < 1) {
       throw new RangeError("batchMs must be a positive safe integer");
@@ -155,6 +156,7 @@ export class Fanout {
     let encoded: string | undefined;
     const serialize = () => (encoded ??= encodeMsg(msg));
     for (const viewer of this.viewers) {
+      if (this.accepts && !this.accepts(viewer, msg)) continue;
       if (msg.t === "delta" && this.chaosDropRate > 0) {
         this.chaosConsidered += 1;
         if (this.chaosRandom() < this.chaosDropRate) {
@@ -173,7 +175,8 @@ export type UpgradeGuard = (request: IncomingMessage) => boolean | Promise<boole
 export interface WsServerOpts {
   /** Pass Fastify's `fastify.server`; integration retains ownership of the composition root. */
   server: HttpServer;
-  hubs(): Iterable<TabHub>;
+  hubs(viewer: ViewerConn): Iterable<TabHub>;
+  accepts?(viewer: ViewerConn, msg: Down): boolean;
   path?: string;
   batchMs?: number;
   viewerConn?: ViewerConnOpts;
@@ -200,20 +203,19 @@ export function createWsServer(opts: WsServerOpts): WsServer {
     throw new RangeError("simulatedRttMs must be a non-negative safe integer");
   }
   const oneWayDelayMs = simulatedRttMs / 2;
-  const fanout = new Fanout(opts.batchMs, opts.deltaChaos);
+  const fanout = new Fanout(opts.batchMs, opts.deltaChaos, opts.accepts);
   const webSocketServer = new WebSocketServer({
     noServer: true,
     perMessageDeflate: true,
     maxPayload: MAX_UP_BYTES,
   });
 
-  const joinPayload = (): Down[] => [...opts.hubs()].flatMap((hub) => hub.joinPayload());
-
   webSocketServer.on("connection", (socket: WebSocket, request: IncomingMessage) => {
     // ws already sends the protocol close code on a receiver error. Keep the failure local.
     socket.on("error", () => socket.terminate());
     const viewerSocket: ViewerSocket =
       oneWayDelayMs === 0 ? socket : new DelayedViewerSocket(socket, oneWayDelayMs);
+    const joinPayload = (): Down[] => [...opts.hubs(viewer)].flatMap((hub) => hub.joinPayload());
     const viewer = new ViewerConn(viewerSocket, joinPayload, opts.viewerConn);
     opts.onConnection?.(viewer, request);
     fanout.addViewer(viewer);

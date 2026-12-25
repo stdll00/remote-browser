@@ -36,7 +36,6 @@ interface TabState {
   target: TargetRef;
   hub: TabHub;
   screencasting: boolean;
-  lastFrame?: Extract<Down, { t: "px" }>;
   queue: Promise<void>;
 }
 
@@ -67,8 +66,8 @@ export function createScreencast(opts: ScreencastOpts): ScreencastController {
       const viewport = state.hub.viewport;
       const w = frameDimension(viewport?.w, event.metadata.deviceWidth);
       const h = frameDimension(viewport?.h, event.metadata.deviceHeight);
-      state.lastFrame = { t: "px", tab: state.target.targetId, data: event.data, w, h };
-      opts.publish(state.lastFrame);
+      state.hub.lastFrame = { t: "px", tab: state.target.targetId, data: event.data, w, h };
+      opts.publish(state.hub.lastFrame);
       // Retain one bounded latest frame for repeated mode requests on static pages.
       // ViewerConn still drops delivery to stalled viewers rather than queueing frames.
     },
@@ -79,7 +78,7 @@ export function createScreencast(opts: ScreencastOpts): ScreencastController {
     (sessionId, event) => {
       if (!event.frame.parentId) {
         const state = sessions.get(sessionId);
-        if (state) delete state.lastFrame;
+        if (state) delete state.hub.lastFrame;
       }
     },
   );
@@ -88,7 +87,7 @@ export function createScreencast(opts: ScreencastOpts): ScreencastController {
     if (mode === "px") {
       if (state.screencasting && state.hub.mode === "px") {
         opts.publish({ t: "mode", tab: state.target.targetId, mode: "px" });
-        if (state.lastFrame) opts.publish(state.lastFrame);
+        if (state.hub.lastFrame) opts.publish(state.hub.lastFrame);
         return;
       }
       const viewport = state.hub.viewport;
@@ -109,7 +108,7 @@ export function createScreencast(opts: ScreencastOpts): ScreencastController {
       } catch (error) {
         state.screencasting = false;
         state.hub.mode = "dom";
-        delete state.lastFrame;
+        delete state.hub.lastFrame;
         throw error;
       }
       if (disposed || sessions.get(state.target.sessionId) !== state) {
@@ -122,7 +121,7 @@ export function createScreencast(opts: ScreencastOpts): ScreencastController {
       state.hub.mode = "px";
       opts.publish({ t: "mode", tab: state.target.targetId, mode: "px" });
       // A frame can precede CDP's start acknowledgement; the viewer ignores it until mode.
-      if (state.lastFrame) opts.publish(state.lastFrame);
+      if (state.hub.lastFrame) opts.publish(state.hub.lastFrame);
       return;
     }
 
@@ -132,7 +131,7 @@ export function createScreencast(opts: ScreencastOpts): ScreencastController {
     }
     if (disposed || sessions.get(state.target.sessionId) !== state) return;
     state.screencasting = false;
-    delete state.lastFrame;
+    delete state.hub.lastFrame;
     state.hub.mode = "dom";
     opts.publish({ t: "mode", tab: state.target.targetId, mode: "dom" });
     for (const down of state.hub.joinPayload()) opts.publish(down);

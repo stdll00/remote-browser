@@ -7,6 +7,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { imeFixture, testIme } from "./ime-smoke";
+import { pinFixture, testTabPin } from "./tab-pin-smoke";
 import { testDeviceApproval } from "./device-smoke";
 import { micFixture, testMicrophone } from "./mic-smoke";
 import { chromium } from "playwright";
@@ -21,11 +22,21 @@ async function bind(server: Server) {
 
 async function main() {
   const html = await readFile("packages/gateway/demo/postcard.html");
-  const fixture = createServer((request, reply) =>
-    reply
-      .writeHead(200, { "Content-Type": "text/html" })
-      .end(request.url === "/mic" ? micFixture : request.url === "/ime" ? imeFixture : html),
-  );
+  const inputResult = Promise.withResolvers<string>();
+  const pages = new Map([
+    ["/pin", pinFixture],
+    ["/other", `<title>Popup</title><script>opener.postMessage("ready", location.origin)</script>`],
+    ["/ime", imeFixture],
+    ["/mic", micFixture],
+  ]);
+  const fixture = createServer((request, reply) => {
+    if (request.url?.startsWith("/pin-result?")) {
+      inputResult.resolve(decodeURIComponent(request.url.slice("/pin-result?".length)));
+      reply.writeHead(204).end();
+      return;
+    }
+    reply.writeHead(200, { "Content-Type": "text/html" }).end(pages.get(request.url ?? "") ?? html);
+  });
   const app = "http://127.0.0.1:" + (await bind(fixture));
   const reservation = createServer();
   const port = await bind(reservation);
@@ -54,17 +65,21 @@ async function main() {
       args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
     });
     try {
-      const page = await browser.newPage({
+      const context = await browser.newContext({
+        userAgent:
+          "Mozilla/5.0 (Linux; Android 14; Test Build/1; wv) AppleWebKit/537.36 Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36",
         viewport: { width: 1280, height: 800 },
         hasTouch: true,
         isMobile: true,
       });
+      const page = await context.newPage();
       page.setDefaultTimeout(15000);
       let connections = 0;
+      let acknowledged = false;
       page.on("websocket", () => {
         connections++;
+        acknowledged = false;
       });
-      let acknowledged = false;
       let audioPackets = 0;
       page.on("websocket", (ws) =>
         ws.on("framesent", ({ payload }) => {
@@ -122,6 +137,7 @@ async function main() {
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         for (const target of [
           "#new-tab",
+          "#pin-tab",
           ".tab-close",
           "#urlbar input",
           "#urlbar button",
@@ -140,8 +156,10 @@ async function main() {
         await frame.locator("#" + place + '[aria-pressed="true"]').waitFor();
         console.log("Touch input confirmed at " + width + "×" + height);
       }
+
       await testMicrophone(page, app, () => audioPackets);
       await testIme(page, app);
+      await testTabPin(page, app, waitForViewport, inputResult.promise);
       await testDeviceApproval(browser, url, password);
     } finally {
       await browser.close();
