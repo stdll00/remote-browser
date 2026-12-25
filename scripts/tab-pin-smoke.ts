@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import type { Page } from "playwright";
+
+// The viewer replays markup without executing the page's script. The reported
+// focus and visibility therefore come from the browser running on the host.
+export const pinFixture = `<!doctype html>
+<title>Tab focus test</title>
+<h1 id="focus">Checking host</h1>
+<button id="popup" style="padding:15px" onclick="window.open('/other', '_blank')">Open popup</button>
+<button id="input" style="padding:15px" onclick="this.textContent='Input received ' + document.visibilityState + ' ' + document.hasFocus()">Test input</button>
+<script>
+  const statusNode = document.querySelector('#focus');
+  let popupReady = false;
+  window.addEventListener('message', event => {
+    if (event.origin === location.origin && event.data === 'ready') {
+      popupReady = true;
+      report();
+    }
+  });
+  function report() {
+    const state = (popupReady ? 'popup ' : '') + document.visibilityState + ' ' + document.hasFocus();
+    if (statusNode.textContent !== state) statusNode.textContent = state;
+  }
+  document.addEventListener('visibilitychange', report);
+  window.addEventListener('focus', report);
+  window.addEventListener('blur', report);
+  report();
+</script>`;
+
+export async function testTabPin(page: Page, app: string, waitForViewport: () => Promise<void>) {
+  const frame = page.frameLocator("#mirror-host iframe");
+  const pin = page.locator("#pin-tab");
+  const pinned = page.locator('#pin-tab[aria-pressed="true"]');
+  const address = page.getByRole("textbox", { name: "Address" });
+  // Pin a non-first tab so a reconnect cannot pass by falling back to the first hub.
+  await page.locator("#new-tab").tap();
+  await page.locator('.browser-tab:nth-child(2)[data-active="true"]').waitFor();
+  await address.fill(app + "/pin");
+  await address.press("Enter");
+  await frame.locator("#focus").waitFor();
+  await waitForViewport();
+  await pin.tap();
+  await pinned.waitFor();
+  assert.equal(await page.getByRole("tab").count(), 1);
+  assert.equal(await page.locator(".tab-close, #new-tab").count(), 0);
+
+  await frame.locator("#popup").tap();
+  await frame.getByText("popup visible true", { exact: true }).waitFor();
+
+  await page.getByRole("button", { name: "Reload", exact: true }).tap();
+  await frame.getByText("visible true", { exact: true }).waitFor();
+  assert(await page.evaluate(() => localStorage.getItem("remote-browser-pin")));
+  await page.reload();
+  await pinned.waitFor();
+  await frame.getByText("visible true", { exact: true }).waitFor();
+  assert.equal(await address.inputValue(), app + "/pin");
+  await waitForViewport();
+  const target = await frame.locator("#input").boundingBox();
+  assert(target);
+  // An independent PC connects to the same gateway and session.
+  const pc = await page
+    .context()
+    .browser()!
+    .newPage({
+      storageState: { cookies: await page.context().cookies(), origins: [] },
+      viewport: { width: 1280, height: 800 },
+    });
+  pc.setDefaultTimeout(15000);
+  try {
+    await pc.goto(page.url());
+    await pc.getByRole("button", { name: "In use" }).waitFor();
+    assert.equal(await pc.getByRole("tab").count(), 3);
+    assert.equal(await pc.locator("#pin-tab").isDisabled(), true);
+    await pc.getByRole("tab").first().click();
+    const pcFrame = pc.frameLocator("#mirror-host iframe");
+    await pcFrame.locator("#japan").waitFor();
+    await pc.getByRole("textbox", { name: "Address" }).fill(app + "/ime");
+    await pc.getByRole("textbox", { name: "Address" }).press("Enter");
+    await pcFrame.locator("#observed").waitFor();
+    await frame.getByText("visible true", { exact: true }).waitFor();
+    assert.equal(await address.inputValue(), app + "/pin");
+    await page.getByRole("button", { name: "Use pixel view" }).tap();
+    await page.locator("canvas.px-canvas").waitFor();
+    await page.reload();
+    await pinned.waitFor();
+    await page.locator("canvas.px-canvas").waitFor();
+    await waitForViewport();
+
+    // The first post-reconnect tap must reach the same host tab, with focus.
+    await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+    await page.getByRole("button", { name: "Use DOM view" }).tap();
+    await frame.getByText("Input received visible true", { exact: true }).waitFor();
+    await pcFrame.locator("#observed").waitFor();
+    assert.equal(await pc.getByRole("textbox", { name: "Address" }).inputValue(), app + "/ime");
+    await pin.tap();
+    await page.locator(".browser-tab:nth-child(3)").waitFor();
+    await frame.locator("#observed").waitFor();
+    assert.equal(await address.inputValue(), app + "/ime");
+    assert.equal(await page.evaluate(() => localStorage.getItem("remote-browser-pin")), null);
+    assert.equal(
+      await page.locator(".browser-tab:first-child").getAttribute("data-active"),
+      "true",
+    );
+  } finally {
+    await pc.close();
+  }
+  console.log("Pinned device kept focus and pixel input while the PC navigated a different tab");
+}

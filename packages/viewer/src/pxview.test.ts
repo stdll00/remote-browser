@@ -87,11 +87,13 @@ describe("P2 viewer pixel fallback", () => {
     const container = new FakeContainer();
     const images: FakeImage[] = [];
     const sent: Up[] = [];
+    const applied = vi.fn();
     const enterPx = vi.fn(() => container.replaceChildren());
     const enterDom = vi.fn(() => container.replaceChildren({ kind: "mirror" }));
     const view = createPxView({
       container: container as unknown as HTMLElement,
       send: (message) => sent.push(message),
+      onViewportApplied: applied,
       onEnterPx: enterPx,
       onEnterDom: enterDom,
       createImage: () => {
@@ -102,14 +104,20 @@ describe("P2 viewer pixel fallback", () => {
     });
 
     view.selectTab("tab-1");
-    view.handle({ t: "mode", tab: "tab-1", mode: "px" });
+    view.handle({ t: "mode", tab: "tab-1", mode: "px", viewport: { epoch: 1, w: 800, h: 400 } });
     expect(enterPx).not.toHaveBeenCalled();
     expect(container.child).toEqual({ kind: "mirror" });
     view.handle({ t: "px", tab: "tab-1", data: "jpeg-base64", w: 800, h: 400 });
 
     expect(container.child).toEqual({ kind: "mirror" });
     expect(images[0]?.src).toBe("data:image/jpeg;base64,jpeg-base64");
+    expect(applied).not.toHaveBeenCalled();
     images[0]?.onload?.();
+    expect(applied).toHaveBeenCalledWith("tab-1", 1);
+    view.handle({ t: "mode", tab: "tab-1", mode: "px", viewport: { epoch: 2, w: 800, h: 400 } });
+    expect(applied).toHaveBeenCalledWith("tab-1", 2);
+    view.handle({ t: "mode", tab: "tab-1", mode: "px", viewport: { epoch: 3, w: 900, h: 400 } });
+    expect(applied).toHaveBeenCalledTimes(2);
     expect(enterPx).toHaveBeenCalledWith("tab-1");
     expect(container.child).toBe(container.canvas);
     expect(container.canvas.width).toBe(800);

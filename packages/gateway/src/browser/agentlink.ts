@@ -156,7 +156,7 @@ export function createAgentLink(browser: BrowserHandle, options: AgentLinkOption
         clipboard.docId !== state.docId
       )
         return;
-      options.publishClipboard?.({ t: "clip", text: clipboard.text });
+      options.publishClipboard?.({ t: "clip", tab: state.target.targetId, text: clipboard.text });
       return;
     }
 

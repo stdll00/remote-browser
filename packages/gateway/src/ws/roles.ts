@@ -1,5 +1,5 @@
 /**
- * Driver/viewer roles, single-driver enforcement, driver transfer, and presence broadcasts.
+ * Driver/viewer roles, one driver per tab, driver transfer, and presence broadcasts.
  *
  * Roles are deliberately limited to driver and viewer. A viewer-role connection's
  * input msgs are dropped server-side; `driver-transfer` moves input rights and re-runs viewport
@@ -32,6 +32,7 @@ export interface DriverChange {
 export interface RoleManagerOptions {
   createViewerId?: () => string;
   now?: () => number;
+  onPinChange?: (viewerId: string, tab: string, enabled: boolean) => void;
   /** Integration feeds the saved `view` back into ViewportAgreement to lock and rerun D7. */
   onDriverChange?: (change: DriverChange) => void;
 }
@@ -42,6 +43,10 @@ export interface RoleManager {
   connect(options: RoleConnectionOptions): string;
   disconnect(viewerId: string): void;
   isDriver(viewerId: string): boolean;
+  pinFor(viewerId: string): string | undefined;
+  isPinned(tab: string): boolean;
+  setPin(viewerId: string, tab?: string): boolean;
+  releaseTab(tab: string): void;
   role(viewerId: string): SessionRole | undefined;
   /**
    * The sole upstream entry point. Driver-only messages are rejected before `forward` runs;
@@ -61,6 +66,7 @@ interface Peer {
   name: string;
   send: RoleSender;
   latestViewport?: ViewMsg;
+  pin?: string;
 }
 
 interface RoleSession {
@@ -88,8 +94,50 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
   const now = options.now ?? Date.now;
   const peers = new Map<string, Peer>();
   const sessions = new Map<string, RoleSession>();
+  // Target IDs belong to one Chromium process. A pinned driver may operate only
+  // its own target. The ordinary driver keeps the tab strip and all other tabs.
+  const owners = new Map<string, Peer>();
+  function setPin(viewerId: string, tab?: string): boolean {
+    const peer = peers.get(viewerId);
+    if (!peer || peer.inviteRole !== "driver" || peer.pin === tab) return false;
+    const session = sessions.get(peer.sessionId)!;
+    if (tab !== undefined) {
+      if (!tab || peer.pin || owners.has(tab)) return false;
+      owners.set(tab, peer);
+      peer.pin = tab;
+      if (session.driverId === viewerId) {
+        session.driverId = [...session.peers.values()].find(
+          (candidate) => candidate.inviteRole === "driver" && !candidate.pin,
+        )?.viewerId;
+      }
+    } else {
+      const previous = peer.pin;
+      if (!previous) return false;
+      owners.delete(previous);
+      delete peer.pin;
+      session.driverId ??= viewerId;
+      options.onPinChange?.(viewerId, previous, false);
+    }
+    delete peer.latestViewport;
+    if (tab) options.onPinChange?.(viewerId, tab, true);
+    broadcastDriver(session);
+    return true;
+  }
+  function isDriver(viewerId: string) {
+    const peer = peers.get(viewerId);
+    return (
+      peer !== undefined && (!!peer.pin || sessions.get(peer.sessionId)?.driverId === viewerId)
+    );
+  }
 
   return {
+    pinFor: (viewerId) => peers.get(viewerId)?.pin,
+    isPinned: (tab) => owners.has(tab),
+    setPin,
+    releaseTab(tab) {
+      const owner = owners.get(tab);
+      if (owner) setPin(owner.viewerId);
+    },
     connect(connection) {
       if (connection.sessionId.length === 0) throw new TypeError("sessionId must not be empty");
       if (connection.inviteRole !== "driver" && connection.inviteRole !== "viewer") {
@@ -129,12 +177,16 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
       if (peer === undefined) return;
       const session = sessions.get(peer.sessionId);
       peers.delete(viewerId);
+      if (peer.pin) {
+        owners.delete(peer.pin);
+        options.onPinChange?.(viewerId, peer.pin, false);
+      }
       if (session === undefined) return;
       session.peers.delete(viewerId);
 
       if (session.driverId === viewerId) {
         const replacement = [...session.peers.values()].find(
-          (candidate) => candidate.inviteRole === "driver",
+          (candidate) => candidate.inviteRole === "driver" && !candidate.pin,
         );
         session.driverId = replacement?.viewerId;
         if (replacement !== undefined) {
@@ -154,14 +206,11 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
         broadcastState(session);
       }
     },
-    isDriver(viewerId) {
-      const peer = peers.get(viewerId);
-      return peer !== undefined && sessions.get(peer.sessionId)?.driverId === viewerId;
-    },
+    isDriver,
     role(viewerId) {
       const peer = peers.get(viewerId);
       if (peer === undefined) return undefined;
-      return sessions.get(peer.sessionId)?.driverId === viewerId ? "driver" : "viewer";
+      return isDriver(viewerId) ? "driver" : "viewer";
     },
     async routeUp(viewerId, msg, forward) {
       const peer = peers.get(viewerId);
@@ -169,11 +218,29 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
       const session = sessions.get(peer.sessionId);
       if (session === undefined) return "dropped";
 
+      if (msg.t === "nav" && (msg.action === "pin" || msg.action === "unpin")) {
+        // Only a full-access device can leave the shared driver group.
+        if (peer.inviteRole !== "driver") return "dropped";
+        await forward(msg);
+        return "forwarded";
+      }
+      if (peer.pin && msg.t === "nav" && ["newtab", "activate", "close"].includes(msg.action))
+        return "dropped";
+      if ("tab" in msg && msg.t !== "rtc-sig" && msg.t !== "resync-req") {
+        if (peer.pin && peer.pin !== msg.tab) return "dropped";
+        const owner = owners.get(msg.tab);
+        if (
+          owner &&
+          owner !== peer &&
+          !(msg.t === "nav" && (msg.action === "newtab" || msg.action === "activate"))
+        )
+          return "dropped";
+      }
       if (msg.t === "view") peer.latestViewport = { ...msg };
       if (msg.t === "driver-transfer") {
         if (session.driverId !== viewerId) return "dropped";
         const target = session.peers.get(msg.to);
-        if (target === undefined || target.viewerId === viewerId) return "dropped";
+        if (target === undefined || target.pin || target.viewerId === viewerId) return "dropped";
 
         session.driverId = target.viewerId;
         options.onDriverChange?.({
@@ -187,7 +254,7 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
         return "handled";
       }
 
-      if (DRIVER_ONLY_TAGS.has(msg.t) && session.driverId !== viewerId) return "dropped";
+      if (DRIVER_ONLY_TAGS.has(msg.t) && !isDriver(viewerId)) return "dropped";
       await forward(msg);
       return "forwarded";
     },
@@ -203,8 +270,10 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
   }
 
   function broadcastDriver(session: RoleSession): void {
-    if (session.driverId !== undefined) {
-      broadcast(session, { t: "driver", viewerId: session.driverId });
+    const shared = session.driverId ?? [...session.peers.values()].find((p) => p.pin)?.viewerId;
+    for (const peer of session.peers.values()) {
+      const id = peer.pin ? peer.viewerId : shared;
+      if (id !== undefined) send(peer, { t: "driver", viewerId: id });
     }
   }
 

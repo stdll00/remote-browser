@@ -185,7 +185,11 @@ describe("createAgentLink", () => {
     );
 
     expect(publishClipboard).toHaveBeenCalledOnce();
-    expect(publishClipboard).toHaveBeenCalledWith({ t: "clip", text: "server copy" });
+    expect(publishClipboard).toHaveBeenCalledWith({
+      t: "clip",
+      tab: "page-1",
+      text: "server copy",
+    });
   });
 
   it("drops iframe about:blank hellos so commands survive the cross-site child lifecycle", async () => {

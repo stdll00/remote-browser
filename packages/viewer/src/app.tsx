@@ -31,9 +31,25 @@ import { createFileUploadRelay } from "./uploads";
 import "@rrweb/replay/dist/style.css";
 import "./app.css";
 
+// Android Back destroys the WebView. Persist only the opaque target ID in
+// the app, and keep independent browser windows isolated on desktop.
+function devicePin(next?: string | null): string | null {
+  try {
+    const storage = /; wv\)/.test(navigator.userAgent) ? localStorage : sessionStorage;
+    const key = "remote-browser-pin";
+    if (next === null) storage.removeItem(key);
+    else if (next) storage.setItem(key, next);
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function gatewayUrl(): string {
   const url = new URL("/ws", window.location.href);
   url.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const pin = devicePin();
+  if (pin) url.searchParams.set("pin", pin);
   return url.href;
 }
 
@@ -98,6 +114,7 @@ export function App() {
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [bufferMs, setBufferMs] = useState(DEFAULT_LIVE_BUFFER_MS);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  const [canPin, setCanPin] = useState(false);
   const [driverId, setDriverId] = useState<string | null>(null);
   const [viewers, setViewers] = useState<Extract<Down, { t: "presence" }>["viewers"]>([]);
   const [clipboardText, setClipboardText] = useState<string | null>(null);
@@ -120,13 +137,15 @@ export function App() {
     micRef.current = mic;
     let viewerId: string | null = null;
     let driver = false;
+    let reserved = false;
+    let controlId = "";
     let sessionId: string | null = null;
     let currentTab: TabId | null = null;
     let pxView: PxView | null = null;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
     const reportViewport = () => {
       resizeTimer = null;
-      if (!driver || currentTab === null) return;
+      if (!driver || reserved || currentTab === null) return;
       const w = host.clientWidth;
       const h = host.clientHeight;
       if (w <= 0 || h <= 0) return;
@@ -210,6 +229,9 @@ export function App() {
         container: host,
         send: textDelivery.send,
         onEnterPx: () => mirror.teardown(),
+        onViewportApplied(tab, epoch) {
+          if (driver) socket?.send({ t: "view-ack", tab, epoch });
+        },
       });
       if (currentTab !== null) pxView.selectTab(currentTab);
       pxViewRef.current = pxView;
@@ -254,27 +276,37 @@ export function App() {
     }
 
     socket = connectGateway(
-      gatewayUrl(),
+      gatewayUrl,
       (message: Down) => {
         if (message.t === "input-ack") return textDelivery.acknowledge(message);
         mic.handle(message);
         if (message.t === "mic-state") return;
+        // A reconnect to a pixel tab starts with its mode and last frame, without a DOM snapshot.
+        if (message.t === "mode" && message.mode === "px" && currentTab !== message.tab) {
+          currentTab = message.tab;
+          setActiveTab(message.tab);
+          ensurePxView().selectTab(message.tab);
+          scheduleViewport(0);
+        }
         if (message.t === "px" || (message.t === "mode" && message.mode === "px")) {
           ensurePxView().handle(message);
         } else if (message.t === "mode") {
           pxView?.handle(message);
         }
-        mirror.handle(message);
+        mirror.handle(message.t === "driver" && reserved ? { ...message, viewerId: "" } : message);
         if (message.t === "hello") {
           setGpu(message.gpu);
+          setCanPin(message.canPin === true);
           viewerId = message.viewerId;
           sessionId = message.sessionId;
           setViewerId(message.viewerId);
           driver = message.role === "driver";
-          if (driver) setDriverId(message.viewerId);
+          controlId = driver ? message.viewerId : "";
+          setDriverId(controlId || null);
           scheduleViewport(0);
         }
         if (message.t === "driver") {
+          controlId = message.viewerId;
           setDriverId(message.viewerId);
           const wasDriver = driver;
           driver = viewerId !== null && message.viewerId === viewerId;
@@ -309,6 +341,16 @@ export function App() {
           setTabs(message.tabs);
           const active = message.tabs.find((tab) => tab.active);
           if (active !== undefined) {
+            devicePin(active.pinned ? active.id : null);
+            if (reserved !== !!active.reserved) {
+              reserved = !!active.reserved;
+              mirror.handle({ t: "driver", viewerId: reserved ? "" : controlId });
+              if (reserved) {
+                sound.stop();
+                mic.stop();
+                uploads.clear();
+              } else if (driver) scheduleViewport(0);
+            }
             const tabChanged = currentTab !== active.id;
             currentTab = active.id;
             setActiveTab(active.id);
@@ -360,13 +402,15 @@ export function App() {
     return cleanup;
   }, []);
 
+  const selected = tabs.find((tab) => tab.id === activeTab);
+  const tabUrl = selected?.url;
+  const canManage = connection === "open" && viewerId !== null && driverId === viewerId;
+  const canDrive = canManage && !selected?.reserved;
   const unreachable = activeTab !== null && chromeByTab[activeTab]?.unreachable;
   const origin =
     activeTab === null || unreachable
       ? null
-      : micOrigin(
-          chromeByTab[activeTab]?.url ?? tabs.find((tab) => tab.id === activeTab)?.url ?? "",
-        );
+      : micOrigin(chromeByTab[activeTab]?.url ?? tabUrl ?? "");
   const documentId = activeTab === null ? undefined : chromeByTab[activeTab]?.documentId;
   const editorKey = JSON.stringify([
     activeTab,
@@ -383,12 +427,13 @@ export function App() {
     soundRef.current?.stop();
   }, [activeTab, origin]);
   const sharing = micStatus.stage !== "off";
-  const canShare =
-    viewerId !== null && viewerId === driverId && connection === "open" && origin !== null;
+  const canShare = canDrive && origin !== null;
   return (
     <div id="shell">
       <TabStrip
         tabs={tabs}
+        canManage={canManage}
+        canPin={canPin && connection === "open"}
         chromeByTab={chromeByTab}
         onActivate={(tab) => {
           pxViewRef.current?.selectTab(tab);
@@ -398,7 +443,7 @@ export function App() {
         send={(message) => socketRef.current?.send(message)}
       />
       <UrlBar
-        tab={activeTab}
+        tab={canDrive ? activeTab : null}
         chrome={activeTab === null ? null : (chromeByTab[activeTab] ?? null)}
         send={(message) => socketRef.current?.send(message)}
       />
@@ -413,13 +458,7 @@ export function App() {
         <div class="session-tools">
           <TextEntry
             key={editorKey}
-            disabled={
-              !activeTab ||
-              !viewerId ||
-              viewerId !== driverId ||
-              connection !== "open" ||
-              !!unreachable
-            }
+            disabled={!activeTab || !canDrive || !!unreachable}
             dismiss={textDelivery.dismiss}
             delivery={delivery?.tab === activeTab ? delivery : null}
             send={(insert) =>
@@ -429,7 +468,7 @@ export function App() {
           <button
             id="sound"
             type="button"
-            disabled={!activeTab || !viewerId || viewerId !== driverId || connection !== "open"}
+            disabled={!activeTab || !canDrive}
             aria-pressed={soundState === "on"}
             title={
               soundState === "on" ? "Mute remote media" : "Play remote media and incoming calls"
@@ -459,7 +498,7 @@ export function App() {
           </button>
           <button
             type="button"
-            disabled={activeTab === null}
+            disabled={activeTab === null || !canDrive}
             onClick={() => {
               if (activeTab === null) return;
               socketRef.current?.send({
@@ -483,7 +522,12 @@ export function App() {
           </button>
         </div>
       )}
-      <main id="mirror-host" ref={hostRef} aria-hidden={unreachable || undefined} />
+      <main
+        id="mirror-host"
+        ref={hostRef}
+        inert={selected?.reserved || undefined}
+        aria-hidden={unreachable || undefined}
+      />
       {unreachable && (
         <div id="navigation-error" role="alert">
           <strong>The host could not open this page.</strong>

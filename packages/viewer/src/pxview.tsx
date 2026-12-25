@@ -17,6 +17,7 @@ export interface PxViewOptions {
   send(message: Up): void;
   onEnterPx(tab: TabId): void;
   onEnterDom?(tab: TabId): void;
+  onViewportApplied?(tab: TabId, epoch: number): void;
   createImage?: () => HTMLImageElement;
 }
 
@@ -35,6 +36,13 @@ export function createPxView(options: PxViewOptions): PxView {
   let decoding: HTMLImageElement | null = null;
   let pending: PxFrame | null = null;
   let destroyed = false;
+  let viewport: ModeMessage["viewport"];
+  const acknowledgeViewport = () => {
+    if (!viewport || !activeTab || !canvas) return;
+    if (canvas.width !== viewport.w || canvas.height !== viewport.h) return;
+    options.onViewportApplied?.(activeTab, viewport.epoch);
+    viewport = undefined;
+  };
 
   const cancelFrames = () => {
     pending = null;
@@ -42,6 +50,7 @@ export function createPxView(options: PxViewOptions): PxView {
     decoding = null;
   };
   const removeCanvas = () => {
+    viewport = undefined;
     cancelFrames();
     detachInput();
     detachInput = () => {};
@@ -86,6 +95,7 @@ export function createPxView(options: PxViewOptions): PxView {
         if (target.width !== w) target.width = w;
         if (target.height !== h) target.height = h;
         target.getContext("2d")?.drawImage(image, 0, 0, w, h);
+        acknowledgeViewport();
       }
       const next = pending;
       pending = null;
@@ -115,6 +125,10 @@ export function createPxView(options: PxViewOptions): PxView {
         if (message.mode === "dom") {
           if (canvas !== null) enterDom(message.tab);
           else cancelFrames();
+          viewport = undefined;
+        } else if (message.viewport) {
+          viewport = message.viewport;
+          acknowledgeViewport();
         }
         return;
       }

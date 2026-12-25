@@ -226,6 +226,57 @@ describe("createTabLifecycle", () => {
     lifecycle.dispose();
   });
 
+  it("keeps a pinned background hub live and focused while the shared selection changes", async () => {
+    const browser = new MockBrowser();
+    const send = vi.spyOn(browser, "send");
+    const pinned = new Set(["one"]);
+    const queue = new MessageQueue();
+    const published: Down[] = [];
+    const lifecycle = createTabLifecycle({
+      browser,
+      agentLink: {
+        msgs: (id) => (id === "one" ? queue : new MessageQueue()),
+        sendCmd: async () => ({ reqId: 1, ok: true }),
+      },
+      sessionId: "session",
+      assetTokenKey: Buffer.alloc(32, 9),
+      publish: (message) => published.push(message),
+      isPinned: (tab) => pinned.has(tab),
+      releasePin: (tab) => pinned.delete(tab),
+    });
+    const first = { targetId: "one", sessionId: "cdp-one", type: "page" } as const;
+    browser.attach(first);
+    browser.attach({ targetId: "two", sessionId: "cdp-two", type: "page" });
+    expect(send).toHaveBeenCalledWith("cdp-one", "Emulation.setFocusEmulationEnabled", {
+      enabled: true,
+    });
+    await lifecycle.handle({ t: "nav", action: "activate", tab: "two" });
+    await lifecycle.handle({ t: "nav", action: "close", tab: "one" });
+    expect(lifecycle.activeTabId).toBe("two");
+    expect(lifecycle.size).toBe(2);
+    expect((await lifecycle.tabsMessage()).tabs[0]).toMatchObject({
+      id: "one",
+      reserved: true,
+      active: false,
+    });
+    queue.push(hello(1));
+    queue.push(event(EventType.Meta, { href: "https://doc-1.test", width: 390, height: 780 }, 1));
+    queue.push(
+      event(
+        EventType.FullSnapshot,
+        { node: { type: 0, id: 1, childNodes: [] }, initialOffset: { top: 0, left: 0 } },
+        2,
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(published.some((m) => m.t === "snapshot" && m.tab === "one")).toBe(true),
+    );
+    browser.detach(first);
+    expect(pinned.size).toBe(0);
+    expect(lifecycle.activeTabId).toBe("two");
+    lifecycle.dispose();
+  });
+
   it("maps new-tab and activate actions to browser-level Target commands", async () => {
     const browser = new MockBrowser();
     const lifecycle = createTabLifecycle({

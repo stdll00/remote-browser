@@ -42,7 +42,7 @@ export const RTT_INTERVAL_MS = 5_000;
 const STARTUP_RECHECK_MS = 50;
 
 export function connectGateway(
-  url: string,
+  url: string | (() => string),
   onDown: (msg: Down) => void,
   options: GatewaySocketOptions = {},
 ): GatewaySocket {
@@ -89,7 +89,7 @@ export function connectGateway(
   const open = () => {
     if (disposed) return;
     notify("connecting");
-    const current = makeSocket(url);
+    const current = makeSocket(typeof url === "function" ? url() : url);
     socket = current;
     const openingPingId = nextPingId;
 

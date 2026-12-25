@@ -122,6 +122,7 @@ describe("createScreencast", () => {
     await controller.handle({ t: "mode", tab: "tab-1", mode: "px" });
     expect(sent.some((message) => message.t === "px" && message.data === "first")).toBe(true);
     expect(sent.slice(-2).map((message) => message.t)).toEqual(["mode", "px"]);
+    expect(hub.joinPayload()).toEqual(sent.slice(-2));
     sent.length = 0;
     await controller.handle({ t: "mode", tab: "tab-1", mode: "px" });
     expect(sent.map((message) => message.t)).toEqual(["mode", "px"]);

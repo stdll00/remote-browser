@@ -60,6 +60,8 @@ export class TabHub {
   deltaBytes = 0;
   lastInputAt = Number.NEGATIVE_INFINITY;
   mode: "dom" | "px" = "dom";
+  /** Reuse the latest frame for joins and recovery, even if the page is static. */
+  lastFrame?: Extract<Down, { t: "px" }>;
   viewport: { w: number; h: number; dpr: number } | null = null;
 
   private readonly sessionId: string;
@@ -183,6 +185,10 @@ export class TabHub {
    * one delta with the whole buffer]; caller then feeds the live tail.
    */
   joinPayload(): Down[] {
+    if (this.mode === "px") {
+      const mode: Down = { t: "mode", tab: this.tabId, mode: "px" };
+      return this.lastFrame ? [mode, this.lastFrame] : [mode];
+    }
     const payload: Down[] = [{ t: "resync", tab: this.tabId }];
     if (this.meta === null || this.snapshot === null) return payload;
 

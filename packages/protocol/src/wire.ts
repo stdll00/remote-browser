@@ -46,6 +46,9 @@ export interface TabMeta {
   title: string;
   favicon?: string;
   active: boolean;
+  /** Local pin, or a tab controlled by another pinned device. */
+  pinned?: boolean;
+  reserved?: boolean;
 }
 
 export interface PresenceEntry {
@@ -74,6 +77,7 @@ export type Down =
       /** Gateway wall-clock reference for viewer clock-skew estimation. */
       serverTs?: number;
       gpu?: HostGpu;
+      canPin?: boolean;
     }
   /** Application-level RTT echo; browser JS cannot observe WebSocket control-frame pong timing. */
   | { t: "pong"; id: number; sentTs: number; serverTs: number }
@@ -103,7 +107,13 @@ export type Down =
   | { t: "delta"; tab: TabId; epoch: number; seq: number; data: eventWithTime[] }
   /** Gateway-initiated: discard all state for the tab; a fresh snapshot follows. */
   | { t: "resync"; tab: TabId }
-  | { t: "mode"; tab: TabId; mode: "dom" | "px" }
+  | {
+      t: "mode";
+      tab: TabId;
+      mode: "dom" | "px";
+      /** Pixel viewers acknowledge the viewport after painting a matching frame. */
+      viewport?: { epoch: number; w: number; h: number };
+    }
   /** Pixel-fallback frame (base64 JPEG), viewport-sized. */
   | { t: "px"; tab: TabId; data: string; w: number; h: number }
   /**
@@ -132,7 +142,7 @@ export type Down =
     }
   /** Announces the current driver's viewerId. */
   | { t: "driver"; viewerId: string }
-  | { t: "clip"; text: string }
+  | { t: "clip"; text: string; tab: TabId }
   | { t: "presence"; viewers: PresenceEntry[] };
 
 /** Mono PCM16LE in 40 ms packets. Audio is live only, never part of replay. */
@@ -210,7 +220,7 @@ export type Up =
   | {
       t: "nav";
       tab: TabId;
-      action: "go" | "back" | "fwd" | "reload" | "newtab" | "close" | "activate";
+      action: "go" | "back" | "fwd" | "reload" | "newtab" | "close" | "activate" | "pin" | "unpin";
       url?: string;
     }
   | { t: "mode"; tab: TabId; mode: "dom" | "px" }

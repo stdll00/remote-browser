@@ -64,7 +64,10 @@ Compose deployment.
 - signed remembered-device and session cookies;
 - short-lived signed driver/viewer invite tokens carried in URL fragments;
 - authorization on WebSocket upgrade and asset/upload/download routes;
-- one active driver with server-side role enforcement;
+- one shared driver, plus one full-access driver per pinned tab. The gateway
+  rejects input to a pinned tab from other connections. A pin selects a page
+  in the existing shared profile and provides no isolation between accounts.
+  Read-only invites cannot acquire a pin, including during reconnects.
 - rrweb masking of password values;
 - sealed asset tokens and resolution-time private-address rejection;
 - one-time download redemption;
