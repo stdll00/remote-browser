@@ -22,6 +22,7 @@ async function bind(server: Server) {
 
 async function main() {
   const html = await readFile("packages/gateway/demo/postcard.html");
+  const inputResult = Promise.withResolvers<string>();
   const pages = new Map([
     ["/pin", pinFixture],
     ["/other", `<title>Popup</title><script>opener.postMessage("ready", location.origin)</script>`],
@@ -29,6 +30,11 @@ async function main() {
     ["/mic", micFixture],
   ]);
   const fixture = createServer((request, reply) => {
+    if (request.url?.startsWith("/pin-result?")) {
+      inputResult.resolve(decodeURIComponent(request.url.slice("/pin-result?".length)));
+      reply.writeHead(204).end();
+      return;
+    }
     reply.writeHead(200, { "Content-Type": "text/html" }).end(pages.get(request.url ?? "") ?? html);
   });
   const app = "http://127.0.0.1:" + (await bind(fixture));
@@ -153,7 +159,7 @@ async function main() {
 
       await testMicrophone(page, app, () => audioPackets);
       await testIme(page, app);
-      await testTabPin(page, app, waitForViewport);
+      await testTabPin(page, app, waitForViewport, inputResult.promise);
       await testDeviceApproval(browser, url, password);
     } finally {
       await browser.close();

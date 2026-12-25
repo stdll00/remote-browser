@@ -7,7 +7,9 @@ export const pinFixture = `<!doctype html>
 <title>Tab focus test</title>
 <h1 id="focus">Checking host</h1>
 <button id="popup" style="padding:15px" onclick="window.open('/other', '_blank')">Open popup</button>
-<button id="input" style="padding:15px" onclick="this.textContent='Input received ' + document.visibilityState + ' ' + document.hasFocus()">Test input</button>
+<button id="input" style="position:fixed;inset:40% 15%;width:70%;height:20%"
+  onclick="this.textContent='Input received ' + document.visibilityState + ' ' + document.hasFocus();
+    fetch('/pin-result?' + encodeURIComponent(this.textContent))">Test input</button>
 <script>
   const statusNode = document.querySelector('#focus');
   let popupReady = false;
@@ -27,7 +29,12 @@ export const pinFixture = `<!doctype html>
   report();
 </script>`;
 
-export async function testTabPin(page: Page, app: string, waitForViewport: () => Promise<void>) {
+export async function testTabPin(
+  page: Page,
+  app: string,
+  waitForViewport: () => Promise<void>,
+  inputResult: Promise<string>,
+) {
   const frame = page.frameLocator("#mirror-host iframe");
   const pin = page.locator("#pin-tab");
   const pinned = page.locator('#pin-tab[aria-pressed="true"]');
@@ -55,8 +62,6 @@ export async function testTabPin(page: Page, app: string, waitForViewport: () =>
   await frame.getByText("visible true", { exact: true }).waitFor();
   assert.equal(await address.inputValue(), app + "/pin");
   await waitForViewport();
-  const target = await frame.locator("#input").boundingBox();
-  assert(target);
   // An independent PC connects to the same gateway and session.
   const pc = await page
     .context()
@@ -86,8 +91,16 @@ export async function testTabPin(page: Page, app: string, waitForViewport: () =>
     await page.locator("canvas.px-canvas").waitFor();
     await waitForViewport();
 
-    // The first post-reconnect tap must reach the same host tab, with focus.
-    await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+    // Tap the live canvas center, independent of the old DOM replay's layout.
+    // Wait for the host to acknowledge input before changing rendering modes.
+    await page.locator("canvas.px-canvas").tap();
+    const result = await Promise.race([
+      inputResult,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Host did not receive the pixel tap")), 10000).unref(),
+      ),
+    ]);
+    assert.equal(result, "Input received visible true");
     await page.getByRole("button", { name: "Use DOM view" }).tap();
     await frame.getByText("Input received visible true", { exact: true }).waitFor();
     await pcFrame.locator("#observed").waitFor();
