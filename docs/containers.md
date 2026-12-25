@@ -1,8 +1,10 @@
 # Prebuilt container hosts
 
+The filenames below use `0.2.0-alpha.7` as an example. Use the number from your chosen preview.
+
 Pick the architecture of the **host** that runs Chromium. The viewing device can use a different CPU.
 
-| Docker engine | Typical host | Download both files from [v0.2.0-alpha.7](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.7) |
+| Docker engine | Typical host | Download both files from [Releases](https://github.com/stdll00/remote-browser/releases) |
 | --- | --- | --- |
 | `linux/amd64` | Intel or AMD Windows PC, Intel Mac, x86-64 Linux | `remote-browser-0.2.0-alpha.7-linux-amd64.tar.gz` and its `.sha256` |
 | `linux/arm64` | Apple silicon Mac, ARM64 Linux | `remote-browser-0.2.0-alpha.7-linux-arm64.tar.gz` and its `.sha256` |
