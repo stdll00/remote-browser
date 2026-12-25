@@ -101,6 +101,28 @@ export async function testTabPin(page: Page, app: string, waitForViewport: () =>
       await page.locator(".browser-tab:first-child").getAttribute("data-active"),
       "true",
     );
+
+    // With the PC already in control, pin the current page from Android.
+    // The PC must be able to create a new tab and navigate immediately.
+    await pin.tap();
+    await pinned.waitFor();
+    await pc.getByRole("button", { name: "In use" }).waitFor();
+    await pc.locator("#new-tab").click();
+    await pc.locator('.browser-tab:nth-child(4)[data-active="true"]').waitFor();
+    await pc.getByRole("textbox", { name: "Address" }).fill(app);
+    await pc.getByRole("textbox", { name: "Address" }).press("Enter");
+    await pcFrame.locator("#japan").waitFor();
+    await frame.locator("#observed").waitFor();
+
+    // Reopening a device with a stale preference must not pin a different page.
+    const gateway = page.url();
+    await page.goto("about:blank");
+    await pc.locator(".browser-tab:first-child .tab-close").click();
+    await pc.locator(".browser-tab:nth-child(4)").waitFor({ state: "detached" });
+    await page.goto(gateway);
+    await page.locator('#pin-tab[aria-pressed="false"]').waitFor();
+    await frame.locator("#japan").waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("remote-browser-pin")), null);
   } finally {
     await pc.close();
   }

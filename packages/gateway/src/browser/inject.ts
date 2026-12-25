@@ -148,7 +148,21 @@ export function injectAgent(browser: BrowserHandle, target: TargetRef): Promise<
     await browser.send(target.sessionId, "Runtime.runIfWaitingForDebugger");
     // Runtime.bindingCalled does not require Runtime.enable. Scope both native bindings to the
     // isolated bridge context so no CDP binding property is ever installed in MAIN.
-    await bindCurrentFrameTree(browser, target.sessionId, channel);
+    try {
+      await bindCurrentFrameTree(browser, target.sessionId, channel);
+    } catch (error) {
+      // A new tab can navigate away from about:blank between createIsolatedWorld
+      // and addBinding. Re-read the frame tree once without re-injecting scripts
+      // or falling back to a binding in the page's main world.
+      if (
+        !(error instanceof Error) ||
+        !/Cannot find (?:execution )?context|Execution context was destroyed|No frame with given id/i.test(
+          error.message,
+        )
+      )
+        throw error;
+      await bindCurrentFrameTree(browser, target.sessionId, channel);
+    }
   })();
   browserInjections.set(target.sessionId, injection);
   return injection;
