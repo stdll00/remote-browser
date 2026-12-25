@@ -1,11 +1,11 @@
-# Remote Browser 0.2.0-alpha.7
+# Remote Browser previews
 
-[Download the preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.7)
+[Download the preview](https://github.com/stdll00/remote-browser/releases)
 
 ## Android
 
 Use Android 8.0 or later with an up-to-date Android System WebView. Download
-`remote-browser-0.2.0-alpha.7.apk` and `SHA256SUMS` from the same release.
+`remote-browser-<version>.apk` and `SHA256SUMS` from the same release.
 Check the APK with `sha256sum --check --ignore-missing SHA256SUMS` in the download
 directory. Install the preview only from a source you trust.
 
@@ -68,7 +68,7 @@ tested on a physical device. A device may suspend Silk or close a background tab
 ## WebRTC postcard playground
 
 [Open the live playground](https://stdll00.github.io/remote-browser/).
-To run locally, extract `postcard-webrtc-0.2.0-alpha.7.zip` and serve the directory on HTTPS
+To run locally, extract `postcard-webrtc-<version>.zip` and serve the directory on HTTPS
 or run `python3 -m http.server 8081 --bind 127.0.0.1` inside it and open
 <http://127.0.0.1:8081/>. No gateway is required.
 
@@ -104,11 +104,37 @@ pnpm package:preview
 
 The last command runs the Java URL-policy tests, builds and verifies the APK,
 and stages the APK, static demo and checksums in `scripts/out/preview-0.2.0-alpha.7`.
-For a subsequent prerelease, bump the package version and Android version code,
-update the changelog and follow the [release checklist](release-checklist.md).
 
 
-### Attach artifacts to a draft
+## Release from GitHub Actions
+
+1. Merge the changes to `main` and review the [release checklist](release-checklist.md).
+2. Open [Actions → Release](https://github.com/stdll00/remote-browser/actions/workflows/release.yml) and click **Run workflow**.
+3. Keep **main** and **publish-prerelease** selected, then click **Run workflow**.
+
+The default publishes a public GitHub **prerelease** when all checks pass.
+Choose **draft** to leave the verified release private for manual review, or
+**verify-only** to run the same checks without creating a release or a tag.
+The run summary lists file hashes and links to the release when created.
+
+The workflow selects the next numeric alpha from the current package series
+and existing Git tags. It runs CI and builds the two Linux hosts, Windows GPU
+host, APK, unsigned IPA, Simulator ZIP and demo from the selected commit.
+The version and mobile build numbers are applied in disposable checkouts.
+The Git tag points to the original commit. No changes are pushed to main.
+To reproduce the version stamp in a clean checkout of the release tag, run
+`node scripts/release/version.mjs stamp 0.2.0-alpha.8` with your version.
+GitHub generates the change list and the workflow checks all 12 uploaded files
+against their local SHA-256 digests before publishing.
+
+If main advances during a build, start a new run on the latest main. If a draft
+already exists, review its files and commit before publishing it manually.
+An interrupted upload can leave an incomplete draft. Discard that draft before
+starting a fresh run. Existing release assets and tags are never overwritten.
+Use the repository's built-in Actions token. No personal token is required.
+
+
+### Legacy workflows for manually versioned drafts
 
 After CI passes on main, create an empty GitHub prerelease draft for the
 package version with a `v` prefix. Set the target to the full main commit SHA.

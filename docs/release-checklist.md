@@ -1,5 +1,7 @@
 # Release checklist
 
+Use [Release in GitHub Actions](preview.md#release-from-github-actions) for the next alpha. The workflow stamps the build version, runs CI and generates release notes from merged changes.
+
 ## Scope and provenance
 
 - [ ] Diff is intentional and the working tree is clean.

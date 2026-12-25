@@ -1,0 +1,89 @@
+name: Release
+run-name: "Release · ${{ inputs.mode }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to do after all checks pass
+        type: choice
+        required: true
+        default: publish-prerelease
+        options:
+          - publish-prerelease
+          - draft
+          - verify-only
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Require a main branch run
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Select main in the Run workflow dialog."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        name: Pick the next available alpha
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          version=$(node scripts/release/version.mjs next)
+          existing=$(git tag --points-at HEAD --list 'v*-alpha.*')
+          if [[ "$MODE" != verify-only && -n "$existing" ]]; then
+            echo "::error::This commit already has a preview. Check Releases before trying again."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building v$version from $GITHUB_SHA ($MODE)" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build and test v${{ needs.plan.outputs.version }}
+    needs: plan
+    uses: ./.github/workflows/ci.yml
+    with:
+      preview_version: ${{ needs.plan.outputs.version }}
+
+  release:
+    needs: [plan, build]
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: incoming
+      - name: Verify the seven downloads and prepare checksums
+        run: bash scripts/release/stage.sh
+      - name: Create and verify the GitHub release
+        if: inputs.mode != 'verify-only'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/publish.sh

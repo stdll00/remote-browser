@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      preview_version:
+        description: Version for the release build checkout
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -29,7 +35,7 @@ jobs:
           - name: Build and types
             command: pnpm check:rrweb && pnpm build && pnpm typecheck
           - name: Unit tests
-            command: pnpm test:unit
+            command: node --test scripts/release/*.test.mjs && pnpm test:unit
           - name: Agent acceptance
             command: pnpm --filter @mirror/agent test:acceptance
             browser: true
@@ -68,6 +74,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - if: inputs.preview_version != ''
+        run: node scripts/release/version.mjs stamp "$VERSION"
+        env:
+          VERSION: ${{ inputs.preview_version }}
       - run: pnpm install --frozen-lockfile
       - if: matrix.browser
         run: |
@@ -75,18 +85,36 @@ jobs:
           pnpm build
       - if: matrix.name == 'RTC media'
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg xvfb
-      - run: ${{ matrix.command }}
+      - if: matrix.name == 'Android APK' && inputs.preview_version != ''
+        run: pnpm package:preview
+      - if: matrix.name == 'Android APK' && inputs.preview_version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android-demo
+          path: scripts/out/preview-${{ inputs.preview_version }}/
+          if-no-files-found: error
+          retention-days: 1
+      - if: matrix.name != 'Android APK' || inputs.preview_version == ''
+        run: ${{ matrix.command }}
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
   ios:
     name: iOS Simulator
     runs-on: macos-26-intel
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - if: inputs.preview_version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - if: inputs.preview_version != ''
+        run: node scripts/release/version.mjs stamp "$VERSION"
+        env:
+          VERSION: ${{ inputs.preview_version }}
       - name: Verify and unpack XcodeGen 2.49.1
         working-directory: ${{ runner.temp }}
         run: |
@@ -136,6 +164,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - if: inputs.preview_version != ''
+        run: node scripts/release/version.mjs stamp "$VERSION"
+        env:
+          VERSION: ${{ inputs.preview_version }}
       - run: pnpm package:windows-gpu
       - uses: actions/upload-artifact@v4
         with:
@@ -206,7 +238,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - if: inputs.preview_version != ''
+        run: node scripts/release/version.mjs stamp "$VERSION"
+        env:
+          VERSION: ${{ inputs.preview_version }}
       - run: bash scripts/package-containers.sh ${{ matrix.arch }}
+      - if: inputs.preview_version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-host-${{ matrix.arch }}
+          path: scripts/out/preview-${{ inputs.preview_version }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   # Keep a single required status for branch protection while exposing each result.
   quality:

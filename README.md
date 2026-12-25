@@ -22,9 +22,11 @@ comparison. The left pane contains real, selectable text.
 > Read the [security model](docs/security.md) before exposing it beyond
 > localhost.
 
+Maintainers can [run Release in GitHub Actions](https://github.com/stdll00/remote-browser/actions/workflows/release.yml) to build, verify and publish the next preview. [Release options](docs/preview.md#release-from-github-actions)
+
 ## Quick start
 
-[Download the AMD64 and ARM64 host preview](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.7) · [Install and verify](docs/containers.md) · [Forward your microphone](docs/microphone.md)
+[Download the AMD64 and ARM64 host preview](https://github.com/stdll00/remote-browser/releases) · [Install and verify](docs/containers.md) · [Forward your microphone](docs/microphone.md)
 
 Run the host on a Windows PC, Mac or Linux machine. Pick **AMD64** for Intel
 or AMD and **ARM64** for Apple silicon. Each archive includes both Docker
@@ -91,7 +93,7 @@ docker compose down
 ## Browser to browser
 
 [Open the playground](https://stdll00.github.io/remote-browser/) or
-[download the Android APK and demo ZIP](https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.7).
+[download the Android APK and demo ZIP](https://github.com/stdll00/remote-browser/releases).
 One browser can host the postcard while a second browser controls it over a
 WebRTC data channel. The static sample only shares that app. For full browsing
 on an Echo Show 8, open the HTTPS gateway in Silk. See the

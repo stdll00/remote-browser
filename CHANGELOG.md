@@ -4,6 +4,9 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+- Pin a tab on Android while a PC uses another tab on the same host.
+- Create a verified prerelease from GitHub Actions with automatic alpha numbering and checksums for all platforms.
+
 ## [0.2.0-alpha.7] - 2026-12-21
 
 - Replay sandboxed applications nested inside same-origin frames. Keep the inner document interactive after a viewer reload.
