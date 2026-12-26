@@ -30,6 +30,12 @@ information, and media. Drivers can navigate, type, upload, download, and transf
 Read-only roles reduce input authority but still expose page contents. Do not invite someone who
 must not see the browsing session.
 
+Hybrid allows the driver to request a host image of a visible canvas, video or
+iframe on the selected tab. The host determines the rectangle. Like Pixel view,
+a crop may include overlapping page content, including text masked in DOM replay.
+Treat these images as sensitive. The gateway sends them only to the requesting
+driver. Hybrid leaves the replay sandbox and the normal DOM stream in place.
+
 ### The reconstructed DOM is inert, not sanitized
 
 The replay iframe omits `allow-scripts`, forms, popups, top navigation, and direct downloads.

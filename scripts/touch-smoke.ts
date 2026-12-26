@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
+import { hybridFixture, testHybrid } from "./hybrid-smoke";
 import { imeFixture, testIme } from "./ime-smoke";
 import { pinFixture, testTabPin } from "./tab-pin-smoke";
 import { testDeviceApproval } from "./device-smoke";
@@ -25,6 +26,7 @@ async function main() {
   const inputResult = Promise.withResolvers<string>();
   const pages = new Map([
     ["/pin", pinFixture],
+    ["/hybrid", hybridFixture],
     ["/other", `<title>Popup</title><script>opener.postMessage("ready", location.origin)</script>`],
     ["/ime", imeFixture],
     ["/mic", micFixture],
@@ -157,6 +159,7 @@ async function main() {
         console.log("Touch input confirmed at " + width + "×" + height);
       }
 
+      await testHybrid(page, app);
       await testMicrophone(page, app, () => audioPackets);
       await testIme(page, app);
       await testTabPin(page, app, waitForViewport, inputResult.promise);

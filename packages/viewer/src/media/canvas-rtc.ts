@@ -55,6 +55,7 @@ export interface CanvasRtc {
   receive(payload: unknown): boolean;
   /** Snapshot compositors use this to decide which per-canvas lane currently owns painting. */
   isLive(id: number): boolean;
+  setCovered?(id: number, covered: boolean): void;
   dispose(): void;
 }
 
@@ -333,6 +334,7 @@ export function createCanvasRtc(options: CanvasRtcOptions): CanvasRtc {
       }
     },
     isLive: (id) => live.has(id),
+    setCovered: (id, covered) => video.setCovered?.(id, covered),
     dispose() {
       if (disposed) return;
       disposed = true;

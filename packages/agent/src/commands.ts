@@ -12,6 +12,7 @@ import {
   MIRROR_NODE_FN_NAME,
   type AgentCmd,
   type ResolveResult,
+  type SurfaceBox,
 } from "@mirror/protocol";
 import { record } from "@rrweb/record";
 import type { Emitter } from "./emit";
@@ -41,6 +42,7 @@ export interface CommandDependencies {
   getCrossOriginIframeMirror?: () => CrossOriginIframeMirror | null;
   recordReadiness?: RecordReadiness;
   snapshotReadyTimeoutMs?: number;
+  isEncrypted?: (node: Node) => boolean;
   takeFullSnapshot?: () => void;
 }
 
@@ -184,6 +186,43 @@ function setNativeSelectedValues(node: HTMLSelectElement, values: string[]): voi
   for (const option of node.options) setter.call(option, selectedValues.has(option.value));
 }
 
+// Never expose an arbitrary selector, form field or rectangle as a screenshot target.
+function surfaceBox(node: Node | null): SurfaceBox | null {
+  if (
+    !(
+      node instanceof HTMLCanvasElement ||
+      node instanceof HTMLVideoElement ||
+      node instanceof HTMLIFrameElement
+    ) ||
+    node.ownerDocument !== document ||
+    window !== window.top
+  )
+    return null;
+  if (node instanceof HTMLVideoElement && (node.mediaKeys || node.readyState < 2)) return null;
+  const rect = node.getBoundingClientRect();
+  const style = getComputedStyle(node);
+  if (
+    style.visibility !== "visible" ||
+    style.opacity === "0" ||
+    !node.offsetWidth ||
+    !node.offsetHeight
+  )
+    return null;
+  const sx = rect.width / node.offsetWidth,
+    sy = rect.height / node.offsetHeight;
+  const left = parseFloat(style.paddingLeft),
+    top = parseFloat(style.paddingTop);
+  const x = rect.left + (node.clientLeft + left) * sx;
+  const y = rect.top + (node.clientTop + top) * sy;
+  const w = (node.clientWidth - left - parseFloat(style.paddingRight)) * sx;
+  const h = (node.clientHeight - top - parseFloat(style.paddingBottom)) * sy;
+  // Don't burn a modal or menu covering the surface into the replacement frame.
+  const cx = (Math.max(0, x) + Math.min(innerWidth, x + w)) / 2;
+  const cy = (Math.max(0, y) + Math.min(innerHeight, y + h)) / 2;
+  if (document.elementFromPoint(cx, cy) !== node) return null;
+  return { x, y, w, h, scrollX, scrollY };
+}
+
 export function createCommandHandler(
   emitter: Pick<Emitter, "emit">,
   dependencies: CommandDependencies = {},
@@ -239,6 +278,12 @@ export function createCommandHandler(
             return;
           }
           emitter.emit({ kind: "cmdres", reqId: cmd.reqId, ok: true, data: result });
+          return;
+        }
+        case "surface": {
+          const node = getMirrorNode(nodeMirror, cmd.nodeId);
+          const data = node && !dependencies.isEncrypted?.(node) ? surfaceBox(node) : null;
+          emitter.emit({ kind: "cmdres", reqId: cmd.reqId, ok: data !== null, data });
           return;
         }
         case "rect": {

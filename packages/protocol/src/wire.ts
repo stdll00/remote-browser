@@ -114,6 +114,16 @@ export type Down =
       /** Pixel viewers acknowledge the viewport after painting a matching frame. */
       viewport?: { epoch: number; w: number; h: number };
     }
+  /** One driver-only JPEG crop. Missing data means the element cannot currently be painted. */
+  | {
+      t: "surface";
+      tab: TabId;
+      epoch: number;
+      request: number;
+      nodeId: number;
+      data?: string;
+      crop?: SurfaceCrop;
+    }
   /** Pixel-fallback frame (base64 JPEG), viewport-sized. */
   | { t: "px"; tab: TabId; data: string; w: number; h: number }
   /**
@@ -224,6 +234,8 @@ export type Up =
       url?: string;
     }
   | { t: "mode"; tab: TabId; mode: "dom" | "px" }
+  /** Pull one mirrored element by id. The viewer never specifies a screenshot rectangle. */
+  | { t: "surface"; tab: TabId; epoch: number; request: number; nodeId: number }
   | { t: "resync-req"; tab: TabId; reason: string }
   | { t: "driver-transfer"; to: string }
   /**
@@ -232,6 +244,14 @@ export type Up =
    */
   | { t: "rtc-sig"; tab: TabId; lane: string; payload: unknown }
   | { t: "clip"; text: string };
+
+/** Fractions of the element content box visible in the host viewport. */
+export interface SurfaceCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 const DOWN_TAGS: ReadonlySet<string> = new Set([
   "input-ack",
@@ -244,6 +264,7 @@ const DOWN_TAGS: ReadonlySet<string> = new Set([
   "delta",
   "resync",
   "mode",
+  "surface",
   "px",
   "rtc-sig",
   "download",
@@ -266,6 +287,7 @@ const UP_TAGS: ReadonlySet<string> = new Set([
   "scroll",
   "nav",
   "mode",
+  "surface",
   "resync-req",
   "driver-transfer",
   "rtc-sig",

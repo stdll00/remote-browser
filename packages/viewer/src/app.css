@@ -879,3 +879,28 @@ body,
 #text-status[data-state="confirmed"] {
   background: #065f46;
 }
+
+#connection-state .view-mode {
+  background: transparent;
+  font-weight: 600;
+}
+#connection-state .view-mode[aria-pressed="true"] {
+  background: #2455a5;
+  color: white;
+}
+#connection-state .view-mode[data-surfaces]:not([data-surfaces="0"]) {
+  box-shadow: inset 0 -3px #46d3bc;
+}
+@media (max-width: 420px) {
+  :root[data-touch-layout] #connection-state .session-tools {
+    gap: 1px;
+  }
+  :root[data-touch-layout] #connection-state .session-tools > button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+}
+.hud-mode[data-mode="hybrid"] {
+  color: #99f6e4;
+  background: rgb(15 118 110 / 45%);
+}

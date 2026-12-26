@@ -12,6 +12,15 @@ describe("wire envelope", () => {
       { t: "delta", tab: "T1", epoch: 1, seq: 2, data: [] },
       { t: "resync", tab: "T1" },
       { t: "mode", tab: "T1", mode: "px" },
+      {
+        t: "surface",
+        tab: "T1",
+        epoch: 1,
+        nodeId: 2,
+        request: 3,
+        data: "aGk=",
+        crop: { x: 0, y: 0, w: 1, h: 1 },
+      },
       { t: "px", tab: "T1", data: "aGk=", w: 1280, h: 720 },
       {
         t: "rtc-sig",
@@ -39,6 +48,7 @@ describe("wire envelope", () => {
   it("round-trips representative Up messages", () => {
     const msgs: Up[] = [
       { t: "ping", id: 7, sentTs: 1_721_234_500 },
+      { t: "surface", tab: "T1", epoch: 1, nodeId: 2, request: 3 },
       { t: "view", tab: "T1", w: 1280, h: 720, dpr: 2 },
       { t: "view-ack", tab: "T1", epoch: 3 },
       {

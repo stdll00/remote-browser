@@ -31,6 +31,13 @@ describe("SEC-2 roles", () => {
         forward,
       ),
     ).toBe("dropped");
+    expect(
+      await roles.routeUp(
+        "viewer",
+        { t: "surface", tab: "t1", epoch: 1, nodeId: 2, request: 3 },
+        forward,
+      ),
+    ).toBe("dropped");
     for (const action of ["pin", "unpin"] as const) {
       expect(await roles.routeUp("viewer", { t: "nav", tab: "t1", action }, forward)).toBe(
         "dropped",

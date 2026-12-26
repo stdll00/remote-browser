@@ -86,6 +86,6 @@ describe("viewer video tiers", () => {
     expect(onNotice).toHaveBeenCalledWith(
       expect.objectContaining({ notice: "drm", id: 12, message: DRM_VIDEO_NOTICE }),
     );
-    expect(DRM_VIDEO_NOTICE).toBe("Media unavailable in DOM view — use pixel view");
+    expect(DRM_VIDEO_NOTICE).toBe("Media unavailable in DOM view — try Hybrid or Pixel");
   });
 });

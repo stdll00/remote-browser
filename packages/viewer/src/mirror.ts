@@ -6,6 +6,7 @@
  * iframe remains visible during recovery and is atomically replaced, so recovery never exposes
  * a white/status-only interval.
  */
+import { createHybridReplay } from "./media/hybrid";
 import { Replayer } from "@rrweb/replay";
 import { EventType, type Down, type eventWithTime, type TabId } from "@mirror/protocol";
 import { createServerClock, type ServerClock } from "./clock";
@@ -29,6 +30,7 @@ type Delta = Extract<Down, { t: "delta" }>;
 
 export interface Mirror {
   setSound(enabled: boolean): void;
+  setHybrid(tab: TabId | null): void;
   handle(msg: Down): void;
   connectionLost(): void;
   connectionRestored(): void;
@@ -59,6 +61,7 @@ export interface MirrorOpts {
   onSnapshotApplied?(snapshot: Pick<Snapshot, "tab" | "epoch" | "reason">): void;
   /** WebRTC is created and destroyed with each Replayer generation. */
   rtc?: MirrorRtcOptions;
+  hybrid?: Pick<Parameters<typeof createHybridReplay>[0], "send" | "onCount">;
 }
 
 export interface MirrorRtcOptions {
@@ -200,6 +203,23 @@ export function createMirror(opts: MirrorOpts): Mirror {
   };
   let activeTab: TabId | null = null;
   let state: LiveState | null = null;
+  let hybridTab: TabId | null = null;
+  let hybrid: ReturnType<typeof createHybridReplay> | undefined;
+  const stopHybrid = () => {
+    hybrid?.dispose();
+    hybrid = undefined;
+  };
+  const startHybrid = () => {
+    if (state && opts.hybrid && !hybrid && state.tab === hybridTab) {
+      hybrid = createHybridReplay({
+        ...opts.hybrid,
+        tab: state.tab,
+        epoch: state.epoch,
+        replayer: state.replayer,
+        media: state.rtc?.controller,
+      });
+    }
+  };
   let resyncRequested = false;
   let pendingRestore: RebuildRestorePoint | null = null;
   let viewerId: string | null = null;
@@ -253,6 +273,7 @@ export function createMirror(opts: MirrorOpts): Mirror {
   };
 
   const discard = (message: string, preserveInteraction = false) => {
+    stopHybrid();
     const oldState = state;
     if (preserveInteraction) captureInteraction(oldState);
     state = null;
@@ -441,6 +462,7 @@ export function createMirror(opts: MirrorOpts): Mirror {
     delete opts.container.dataset.resyncPending;
     opts.container.dataset.mirrorState = "live";
     if (sound) setSound(true);
+    startHybrid();
     opts.onSnapshotApplied?.(message);
   };
 
@@ -480,6 +502,11 @@ export function createMirror(opts: MirrorOpts): Mirror {
 
   return {
     setSound,
+    setHybrid(tab) {
+      if (hybridTab !== tab) stopHybrid();
+      hybridTab = tab;
+      startHybrid();
+    },
     handle(msg) {
       const serverTs = (msg as Down & { serverTs?: unknown }).serverTs;
       if (typeof serverTs === "number") clock.observeServerTime(serverTs, now());
@@ -510,6 +537,9 @@ export function createMirror(opts: MirrorOpts): Mirror {
             opts.container.dataset.resyncPending = "true";
           }
           break;
+        case "surface":
+          void hybrid?.receive(msg);
+          break;
         case "rtc-sig": {
           const live = state;
           if (
@@ -529,6 +559,7 @@ export function createMirror(opts: MirrorOpts): Mirror {
       }
     },
     connectionLost() {
+      stopHybrid();
       if (state?.rtc !== null && state !== null) {
         const rtc = state.rtc;
         state.rtc = null;

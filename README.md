@@ -37,6 +37,13 @@ images. Start with `./start.sh` or `.\start.ps1` in PowerShell. Open
 On your phone open the displayed address, sign in and approve the eight digits.
 See [device approval and Google sign-in](docs/sign-in.md).
 
+**Keep the page selectable when a player goes blank.** With a host built from
+source, choose **Hybrid** between **DOM** and **Pixel**. The driver keeps the
+DOM mirror and receives small host images for missing video, Canvas/WebGL or
+an empty embedded frame. Open the latency indicator to see the **Hybrid regions**
+count. Choose **DOM** to stop the extra images, or **Pixel** for fast motion
+and pages with broader layout differences. [See the comparison](docs/troubleshooting.md#media-is-unavailable) · [How Hybrid works](docs/architecture.md#hybrid-view)
+
 **Pin a tab on Android.** With a host built from source, open a tab on your
 phone and tap **Pin tab**. The page keeps focus on the host while you work in
 a different tab from your PC. Tap **Unpin** to follow the shared tab again.
@@ -151,9 +158,9 @@ snapshot and ordered changes to the gateway, which rebuilds them inside a
 sandboxed viewer without running the visited page's scripts. Input travels back
 to the real page through Chrome DevTools Protocol events.
 
-This is not VNC. Ordinary pages remain semantic, so text and interaction can
-stay local and crisp. Canvas, video, WebGL, and divergent pages can fall back
-to scoped WebRTC or pixels.
+Ordinary pages keep local text selection and browser search. The viewer can
+receive live media via WebRTC, repair individual surfaces with Hybrid, or
+display the whole tab as pixels.
 
 The current build includes:
 

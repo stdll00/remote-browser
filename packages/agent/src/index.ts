@@ -163,6 +163,7 @@ function createMainWorldBridge(config: AgentBridgeConfig): MainWorldBridge {
 
   const commandHandler = createCommandHandler(emitter, {
     getCrossOriginIframeMirror: () => crossOriginIframeMirror,
+    isEncrypted: videoDrm.isEncrypted,
     recordReadiness,
   });
   const mirrorNode = (nodeId: number): Node | null => record.mirror.getNode(nodeId);

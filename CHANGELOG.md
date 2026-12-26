@@ -4,6 +4,7 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+- Add Hybrid view for missing video, Canvas/WebGL and empty embedded frames while keeping surrounding DOM text selectable.
 - Pin a tab on Android while a PC uses another tab on the same host.
 - Create a verified prerelease from GitHub Actions with automatic alpha numbering and checksums for all platforms.
 
