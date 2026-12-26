@@ -7,6 +7,7 @@ type Tab = Extract<Down, { t: "tabs" }>["tabs"][number];
 
 export interface HudProps {
   gpu?: HostGpu;
+  hybridRegions?: number;
   connection: GatewayConnectionState;
   rttMs: number | null;
   bufferMs: number;
@@ -28,6 +29,7 @@ export function HudLayer(props: HudProps) {
 
 export function Hud({
   gpu,
+  hybridRegions,
   connection,
   rttMs,
   bufferMs,
@@ -91,6 +93,12 @@ export function Hud({
             <dt>Resyncs</dt>
             <dd>{totalResyncs}</dd>
           </div>
+          {hybridRegions !== undefined && (
+            <div>
+              <dt>Hybrid regions</dt>
+              <dd>{hybridRegions}</dd>
+            </div>
+          )}
           {gpu && (
             <div class="host-gpu" data-status={gpu.status}>
               <dt>Host WebGPU · startup check</dt>
@@ -125,13 +133,17 @@ export function Hud({
               {[...tabIds].map((tabId) => {
                 const tab = tabById.get(tabId);
                 const resync = stateByTab.get(tabId);
+                const mode =
+                  tabId === activeTab && hybridRegions !== undefined
+                    ? "hybrid"
+                    : (modeByTab[tabId] ?? "dom");
                 return (
                   <li key={tabId} data-active={tabId === activeTab ? "true" : "false"}>
                     <span class="hud-tab-title" title={tab?.url ?? tabId}>
                       {tab?.title || tabId}
                     </span>
-                    <span class="hud-mode" data-mode={modeByTab[tabId] ?? "dom"}>
-                      {modeByTab[tabId] ?? "dom"}
+                    <span class="hud-mode" data-mode={mode}>
+                      {mode}
                     </span>
                     <span class="hud-resync-count">{resync?.totalResyncs ?? 0} resync</span>
                   </li>

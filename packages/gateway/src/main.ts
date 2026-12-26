@@ -32,6 +32,7 @@ import { createMicrophoneRelay } from "./microphone";
 import { createDownloadManager, registerDownloadRoutes } from "./downloads";
 import { createUploadManager, registerUploadRoutes } from "./uploads";
 import { createViewportAgreement } from "./hub/viewport";
+import { createHybridCapture } from "./hybrid";
 import { createInputRelay, type InputMsg } from "./input/relay";
 import { createScreencast, type ScreencastController } from "./px";
 import { createRtcSignalRelay, type RtcSignalRelay } from "./rtcsig";
@@ -294,6 +295,13 @@ async function main(): Promise<void> {
   const selectedTab = (id: string) => roles.pinFor(id) ?? tabs?.activeTabId;
   const canOperate = (id: string, tab: string) =>
     isDriver(id) && selectedTab(id) === tab && (!roles.isPinned(tab) || roles.pinFor(id) === tab);
+  const hybridCapture = createHybridCapture({
+    agent,
+    send: browser.send,
+    sessionFor: (tab) => targets.get(tab)?.sessionId,
+    hubFor: (tab) => tabs?.hubFor(tab),
+    allowed: (id, tab) => canOperate(id, tab) && viewport.gate.allowsInput(id, tab),
+  });
   function sendTabs(
     id: string,
     viewer: ViewerConn,
@@ -486,6 +494,11 @@ async function main(): Promise<void> {
       (msg.action === "newtab" || msg.action === "activate" || msg.action === "close");
     if ("tab" in msg && msg.t !== "rtc-sig" && !changesTab && msg.tab !== selectedTab(viewerId))
       return;
+    if (msg.t === "surface") {
+      const viewer = viewersById.get(viewerId);
+      if (viewer) await hybridCapture(viewer, viewerId, msg);
+      return;
+    }
     if (msg.t === "mic") return mic.handle(viewerId, msg);
     if (msg.t === "rtc-sig") {
       const closing = (msg.payload as { type?: unknown } | null)?.type === "close";

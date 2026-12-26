@@ -26,7 +26,9 @@ describe("agent video DRM monitor", () => {
     });
     monitor.plugin.getMirror({ nodeMirror: { getId: (node) => (node === video ? 44 : -1) } });
 
+    expect(monitor.isEncrypted(video)).toBe(false);
     h.encrypted(video);
+    expect(monitor.isEncrypted(video)).toBe(true);
 
     expect(onBlocked).toHaveBeenCalledWith(44);
   });

@@ -97,6 +97,26 @@ tracks, with signaling carried over the authenticated WebSocket. If capture is u
 mirror diverges, a tab can switch to `Page.startScreencast` pixels. Pixel input uses the same
 authorized control path.
 
+### Hybrid view
+
+Hybrid is a per-tab choice in the driver's viewer. The gateway keeps sending the
+same DOM stream. The viewer checks visible, top-level canvas, video and iframe
+elements. It skips live RTC tracks, videos with playable data and frames that
+already have content. When several elements need help, the four largest share
+a budget of eight image requests per second. Hidden viewers stop requesting images.
+
+Each request identifies a replay node, tab, epoch and request number. The gateway
+checks control, tab ownership, viewport acknowledgement and epoch. The recorder
+measures the content box and checks its visible center. The gateway crops to the
+viewport, requests a bounded JPEG from Chromium and rechecks geometry and authority
+before returning the image to that driver. Each connection has one capture in flight.
+The gateway drops frames for stalled sockets and keeps no crop history.
+
+The viewer paints the existing canvas, substitutes the picture on a video, or draws
+inside an empty replay frame. Surrounding text, scroll containers and hit targets
+stay in the replay. A tab switch, replay rebuild or mode change discards old work.
+The crop contains pixels only. Sound uses the existing audio path.
+
 ## State and recovery
 
 Each tab has document identity, epoch, sequence, snapshot, and delta-tail state. The system favors

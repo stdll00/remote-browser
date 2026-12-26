@@ -159,6 +159,7 @@ export function connectGateway(
           (msg.action === "audio" && (socket.bufferedAmount ?? 0) > 16384))
       )
         return;
+      if (msg.t === "surface" && socket?.readyState !== OPEN) return;
       if (socket?.readyState === OPEN) socket.send(encodeMsg(msg));
       else pending.push(msg);
     },

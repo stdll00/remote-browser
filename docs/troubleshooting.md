@@ -84,10 +84,25 @@ cannot be reused after successful redemption.
 
 ## Media is unavailable
 
+These screenshots show a local test video with media capture disabled. The
+viewer can still select the text below the player in both views.
+
+| DOM | Hybrid |
+| --- | --- |
+| ![A media warning covers the missing video](../assets/hybrid-before.png) | ![The host video fills the player and the selected line stays visible](../assets/hybrid-after.png) |
+
 WebRTC media capture requires a capturable canvas/video surface and network reachability between
-the authoritative page peer and viewer peer. No TURN server is bundled. DRM/EME media cannot be
-captured. Switch the tab to pixel mode; if that also fails, the site may prohibit or obscure the
-content at Chromium's compositor boundary.
+the authoritative page peer and viewer peer. No TURN server is bundled.
+
+If most of the page works, choose **Hybrid** as the driver. Scroll the missing
+element into view and dismiss menus covering its center. A green underline
+on **Hybrid** indicates that host images are in use. Click the latency indicator
+to see the count. The setting lasts for this tab until the viewer reloads.
+
+Hybrid handles top-level canvas, video and empty iframe elements. Nested media,
+partially reconstructed apps, CSS differences and content absent on the host may
+still be missing. Choose **Pixel** for the whole page or fast motion. Protected
+media can remain blank in every view.
 
 ## Reset disposable local state
 

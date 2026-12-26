@@ -1,6 +1,6 @@
 /** Viewer video tiers for P3-VIDEO. */
 
-export const MEDIA_UNAVAILABLE_NOTICE = "Media unavailable in DOM view — use pixel view";
+export const MEDIA_UNAVAILABLE_NOTICE = "Media unavailable in DOM view — try Hybrid or Pixel";
 /** Backward-compatible export for callers that used the earlier DRM-only notice name. */
 export const DRM_VIDEO_NOTICE = MEDIA_UNAVAILABLE_NOTICE;
 
@@ -29,6 +29,7 @@ export interface VideoCompositor {
     stream: MediaStream,
     onFailure: (error?: unknown) => void,
   ): () => void;
+  setCovered?(id: number, covered: boolean): void;
   showBlocked(id?: number, cause?: unknown, notice?: VideoNotice["notice"]): void;
   dispose(): void;
 }
@@ -128,7 +129,10 @@ function renderVideoNotice(video: HTMLVideoElement): HTMLElement | null {
 
 export function createVideoCompositor(options: VideoCompositorOptions = {}): VideoCompositor {
   const videos = new Map<number, HTMLVideoElement>();
-  const blocked = new Map<number, () => void>();
+  const blocked = new Map<
+    number,
+    { clear(): void; element: HTMLElement | null; covered: boolean; drm: boolean }
+  >();
   let pageBlocked = false;
   let hudNotice: HTMLElement | null = null;
   let disposed = false;
@@ -137,6 +141,12 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
     if (hudNotice?.parentElement) delete hudNotice.parentElement.dataset.mediaNotice;
     hudNotice?.remove();
     hudNotice = null;
+  };
+
+  const updateHud = () => {
+    if (pageBlocked || [...blocked.values()].some((item) => !item.covered)) {
+      hudNotice ??= renderHudNotice(options.document ?? globalThis.document);
+    } else clearHud();
   };
 
   const showBlocked = (
@@ -170,7 +180,7 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
       video.removeEventListener("playing", clear);
       rendered?.remove();
       blocked.delete(id);
-      if (!blocked.size && !pageBlocked) clearHud();
+      updateHud();
     };
     const observer = new MutationObserver(() => {
       if (!video.isConnected) {
@@ -178,7 +188,7 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
         videos.delete(id);
       }
     });
-    blocked.set(id, clear);
+    blocked.set(id, { clear, element: rendered, covered: false, drm: noticeKind === "drm" });
     observer.observe(video.ownerDocument, { childList: true, subtree: true });
     video.addEventListener("playing", clear);
   };
@@ -186,7 +196,7 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
   return {
     onBuild(video, id) {
       if (disposed) return "direct";
-      if (videos.get(id) !== video) blocked.get(id)?.();
+      if (videos.get(id) !== video) blocked.get(id)?.clear();
       videos.set(id, video);
       prepareAutoplay(video);
       const tier = videoTier(video);
@@ -214,11 +224,18 @@ export function createVideoCompositor(options: VideoCompositorOptions = {}): Vid
         if (video.srcObject === stream) video.srcObject = null;
       };
     },
+    setCovered(id, covered) {
+      const item = blocked.get(id);
+      if (!item || item.drm || item.covered === covered) return;
+      item.covered = covered;
+      if (item.element) item.element.style.display = covered ? "none" : "flex";
+      updateHud();
+    },
     showBlocked,
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const clear of blocked.values()) clear();
+      for (const item of blocked.values()) item.clear();
       clearHud();
       videos.clear();
     },

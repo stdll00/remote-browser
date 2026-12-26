@@ -62,6 +62,13 @@ const props: HudProps = {
 };
 
 describe("P3-HUD", () => {
+  it("shows the number of active regions for the Hybrid tab only", () => {
+    const text = textContent(Hud({ ...props, activeTab: "tab-a", hybridRegions: 2 }));
+    expect(text).toContain("Hybrid regions2");
+    expect(text).toContain("Firsthybrid2 resync");
+    expect(text).toContain("Secondpx4 resync");
+  });
+
   it("marks host GPU hardware separately from software and unavailable results", () => {
     expect(
       textContent(Hud({ ...props, gpu: { status: "hardware", vendor: "nvidia", fp16: true } })),

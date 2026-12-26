@@ -108,6 +108,8 @@ export function App() {
   const [connection, setConnection] = useState<GatewayConnectionState>("connecting");
   const [activeTab, setActiveTab] = useState<TabId | null>(null);
   const [tabs, setTabs] = useState<Extract<Down, { t: "tabs" }>["tabs"]>([]);
+  const [hybridTabs, setHybridTabs] = useState<Set<TabId>>(new Set());
+  const [surfaceCount, setSurfaceCount] = useState(0);
   const [modeByTab, setModeByTab] = useState<Record<TabId, "dom" | "px" | undefined>>({});
   const [resyncByTab, setResyncByTab] = useState<Record<TabId, ResyncTabState | undefined>>({});
   const [gpu, setGpu] = useState<HostGpu>();
@@ -185,6 +187,7 @@ export function App() {
       pipeline,
       clock,
       restoreHooks,
+      hybrid: { send: (message) => socket?.send(message), onCount: setSurfaceCount },
       rtc: {
         onSound: sound.receive,
         send(tab, lane, payload) {
@@ -339,6 +342,13 @@ export function App() {
         }
         if (message.t === "tabs") {
           setTabs(message.tabs);
+          setHybridTabs((previous) => {
+            if (!previous.size) return previous;
+            const next = new Set(
+              message.tabs.filter((tab) => previous.has(tab.id)).map((tab) => tab.id),
+            );
+            return next.size === previous.size ? previous : next;
+          });
           const active = message.tabs.find((tab) => tab.active);
           if (active !== undefined) {
             devicePin(active.pinned ? active.id : null);
@@ -406,7 +416,12 @@ export function App() {
   const tabUrl = selected?.url;
   const canManage = connection === "open" && viewerId !== null && driverId === viewerId;
   const canDrive = canManage && !selected?.reserved;
+  const pixel = activeTab !== null && modeByTab[activeTab] === "px";
+  const hybrid = !pixel && canDrive && activeTab !== null && hybridTabs.has(activeTab);
   const unreachable = activeTab !== null && chromeByTab[activeTab]?.unreachable;
+  useLayoutEffect(() => {
+    mirrorRef.current?.setHybrid(hybrid && !unreachable ? activeTab : null);
+  }, [hybrid, activeTab, unreachable]);
   const origin =
     activeTab === null || unreachable
       ? null
@@ -496,22 +511,42 @@ export function App() {
           >
             {sharing ? (micStatus.stage === "pending" ? "Cancel mic" : "● Stop mic") : "Share mic"}
           </button>
-          <button
-            type="button"
-            disabled={activeTab === null || !canDrive}
-            onClick={() => {
-              if (activeTab === null) return;
-              socketRef.current?.send({
-                t: "mode",
-                tab: activeTab,
-                mode: modeByTab[activeTab] === "px" ? "dom" : "px",
-              });
-            }}
-          >
-            {activeTab !== null && modeByTab[activeTab] === "px"
-              ? "Use DOM view"
-              : "Use pixel view"}
-          </button>
+          {(["DOM", "Hybrid", "Pixel"] as const).map((view) => (
+            <button
+              key={view}
+              type="button"
+              class="view-mode"
+              aria-label={`Use ${view === "DOM" ? view : view.toLowerCase()} view`}
+              aria-pressed={
+                view === "Pixel" ? pixel : view === "Hybrid" ? hybrid : !pixel && !hybrid
+              }
+              disabled={!activeTab || !canDrive}
+              title={
+                view === "Hybrid"
+                  ? `Fill missing media from the host. ${surfaceCount} active regions`
+                  : undefined
+              }
+              data-surfaces={view === "Hybrid" && hybrid ? surfaceCount : undefined}
+              onClick={() => {
+                if (!activeTab) return;
+                setHybridTabs((prev) => {
+                  const next = new Set(prev);
+                  if (view === "Hybrid") next.add(activeTab);
+                  else next.delete(activeTab);
+                  return next;
+                });
+                if (pixel !== (view === "Pixel")) {
+                  socketRef.current?.send({
+                    t: "mode",
+                    tab: activeTab,
+                    mode: pixel ? "dom" : "px",
+                  });
+                }
+              }}
+            >
+              {view}
+            </button>
+          ))}
         </div>
       </header>
       {micStatus.error && (
@@ -546,6 +581,7 @@ export function App() {
       )}
       <HudLayer
         gpu={gpu}
+        hybridRegions={hybrid ? surfaceCount : undefined}
         connection={connection}
         rttMs={rttMs}
         bufferMs={bufferMs}

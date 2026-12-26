@@ -16,6 +16,7 @@ export interface VideoDrmMonitorOptions {
 }
 
 export interface VideoDrmMonitor {
+  isEncrypted(node: Node): boolean;
   /** Pass this beside the RTC record plugin so encrypted events can be associated with rrweb ids. */
   plugin: {
     name: string;
@@ -43,8 +44,10 @@ export function installVideoDrmMonitor(options: VideoDrmMonitorOptions): VideoDr
   const navigator = options.navigator ?? scope.navigator;
   let mirror: NodeMirror | null = null;
 
+  const protectedVideos = new WeakSet<Node>();
   const encrypted = (event: Event) => {
     const target = isVideoElement(event.target) ? event.target : null;
+    if (target) protectedVideos.add(target);
     const id = target === null ? -1 : (mirror?.getId(target) ?? -1);
     options.onBlocked(id >= 0 ? id : undefined);
   };
@@ -73,6 +76,7 @@ export function installVideoDrmMonitor(options: VideoDrmMonitorOptions): VideoDr
   }
 
   return {
+    isEncrypted: (node) => protectedVideos.has(node),
     plugin: {
       name: "@mirror/video-drm",
       options: {},

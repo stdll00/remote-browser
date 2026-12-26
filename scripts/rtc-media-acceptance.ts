@@ -18,7 +18,7 @@ const CHROME_PATH = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
 const START_TIMEOUT_MS = 60_000;
 const STEP_TIMEOUT_MS = 30_000;
 const POLL_MS = 100;
-const MEDIA_NOTICE = "Media unavailable in DOM view — use pixel view";
+const MEDIA_NOTICE = "Media unavailable in DOM view — try Hybrid or Pixel";
 
 interface GatewayTab {
   tab: string;
@@ -618,7 +618,14 @@ async function main(): Promise<void> {
       const sample = await sampleVideo(driver);
       return sample !== undefined && sample.mean > 8 && sample.variance > 100 ? sample : undefined;
     });
+    await driver.getByRole("button", { name: "Use hybrid view" }).click();
     await delay(700);
+    assert.equal(
+      wireDebug.some((m) => m.t === "surface"),
+      false,
+      "Hybrid requested pixels over healthy video",
+    );
+    await driver.getByRole("button", { name: "Use DOM view" }).click();
     const secondSample = await waitFor("advancing mirrored frame", async () => {
       const sample = await sampleVideo(driver);
       return sample !== undefined &&
@@ -845,6 +852,73 @@ async function main(): Promise<void> {
       await driver.locator("#mirror-host").getAttribute("data-mirror-state"),
       "live",
       "captureStream failure crashed the DOM mirror",
+    );
+    const hybrid = driver.getByRole("button", { name: "Use hybrid view" });
+    const hud = driver.locator("#viewer-hud-layer [data-mirror-video-notice]");
+    const replay = await mirrorVideo.elementHandle();
+    await hybrid.click();
+    await driver.locator('[data-surfaces="1"]').waitFor({ timeout: 8000 });
+    await hud.waitFor({ state: "detached", timeout: 3000 });
+    assert.equal(await driver.locator("canvas.px-canvas").count(), 0);
+    // Sample the actual browser paint. A changed style or a JPEG on the wire alone is not enough.
+    async function sampleHybrid() {
+      const png = await mirrorVideo.screenshot();
+      return driver.evaluate(async (encoded) => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + encoded;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 36;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(image, 0, 0, 64, 36);
+        const pixels = ctx.getImageData(0, 0, 64, 36).data;
+        let colorful = 0,
+          hash = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (Math.abs(pixels[i]! - pixels[i + 1]!) > 60) colorful++;
+          hash = Math.imul(hash ^ pixels[i]!, 16777619);
+        }
+        return colorful > 250 ? hash : undefined;
+      }, png.toString("base64"));
+    }
+    const firstHybrid = await waitFor("visible Hybrid video", sampleHybrid, 6000);
+    await waitFor(
+      "moving Hybrid video",
+      async () => {
+        const next = await sampleHybrid();
+        return next !== undefined && next !== firstHybrid ? true : undefined;
+      },
+      6000,
+    );
+    await mirrorVideo.click();
+    await waitFor(
+      "Hybrid host click",
+      async () =>
+        (await remoteValue(
+          gatewayUrl,
+          remaining.tab,
+          'document.body.dataset.clickCount === "1" && document.getElementById("media").paused',
+        ))
+          ? true
+          : undefined,
+      5000,
+    );
+    await mirrorVideo.click();
+    await waitFor(
+      "Hybrid resume",
+      async () =>
+        (await remoteValue(gatewayUrl, remaining.tab, '!document.getElementById("media").paused'))
+          ? true
+          : undefined,
+      5000,
+    );
+    await driver.getByRole("button", { name: "Use DOM view" }).click();
+    await hud.waitFor({ timeout: 3000 });
+    assert(await replay.evaluate((node) => node.isConnected), "Hybrid rebuilt the DOM");
+    assert.equal(await mirrorVideo.evaluate((node) => (node as HTMLElement).style.content), "");
+    console.log(
+      "rtc-media: Hybrid restored moving host video, DOM interaction and the original view",
     );
     await driver.getByRole("button", { name: "Use pixel view" }).click();
     const firstPx = await waitFor("non-black pixel fallback frame", () => samplePixelView(driver));

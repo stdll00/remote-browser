@@ -55,7 +55,7 @@ opens separately, so unpin to interact with it from the same device.
 
 Use Silk on the display and open the trusted HTTPS address directly. The
 Android APK is for Android devices. Use the touch-sized navigation buttons and
-try **Use pixel view** if a page has trouble in DOM mode. Make sure the display
+try **Hybrid** for missing media or **Pixel** for layout issues. Make sure the display
 has a current browser and can reach your gateway. The gateway defaults to
 loopback. Follow the [deployment guide](deployment.md) and
 [security model](security.md) before giving a device access.

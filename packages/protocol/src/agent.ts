@@ -52,6 +52,7 @@ export type AgentMsg =
 export type AgentCmd =
   | { cmd: "snapshot"; reqId: number } // record.takeFullSnapshot(true)
   | { cmd: "resolve"; reqId: number; nodeId: number } // -> ResolveResult, one OOPIF level
+  | { cmd: "surface"; reqId: number; nodeId: number } // -> SurfaceBox for eligible media only
   | { cmd: "rect"; reqId: number; nodeId: number } // -> RectResult, or ok:false if node gone
   | { cmd: "scroll"; reqId: number; nodeId: number; x: number; y: number } // nodeId 0 = window
   | {
@@ -66,6 +67,16 @@ export type AgentCmd =
       values?: string[];
     } // native set + input/change
   | { cmd: "ping"; reqId: number }; // liveness
+
+/** Top-level content box in viewport CSS pixels, with the document scroll offset for CDP. */
+export interface SurfaceBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scrollX: number;
+  scrollY: number;
+}
 
 /** `rect` result: viewport CSS px. */
 export interface RectResult {
