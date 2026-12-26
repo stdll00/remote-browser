@@ -2,24 +2,24 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-function alpha(version) {
-  const match = /^(\d+\.\d+\.\d+)-alpha\.([1-9]\d*)$/.exec(version);
+function stable(version) {
+  const match = /^((?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\.(0|[1-9]\d*)$/.exec(version);
   if (!match || !Number.isSafeInteger(Number(match[2]))) {
-    throw new Error("Expected a version such as 0.2.0-alpha.8");
+    throw new Error("Expected a stable release version such as 0.2.0");
   }
-  return { series: match[1], build: Number(match[2]) };
+  return { series: match[1], patch: Number(match[2]) };
 }
 
 export function nextVersion(base, tags) {
-  const { series, build } = alpha(base);
-  const prefix = `v${series}-alpha.`;
-  let next = build;
+  const { series, patch } = stable(base);
+  const prefix = `v${series}.`;
+  let next = patch;
   for (const tag of tags) {
-    if (!tag.startsWith(prefix) || !/^[1-9]\d*$/.test(tag.slice(prefix.length))) continue;
+    if (!tag.startsWith(prefix) || !/^(0|[1-9]\d*)$/.test(tag.slice(prefix.length))) continue;
     next = Math.max(next, Number(tag.slice(prefix.length)) + 1);
   }
-  const version = `${series}-alpha.${next}`;
-  alpha(version);
+  const version = `${series}.${next}`;
+  stable(version);
   return version;
 }
 
@@ -28,13 +28,15 @@ export function nextVersion(base, tags) {
 export function stamp(version, read = (file) => readFileSync(file, "utf8")) {
   const manifest = read("package.json");
   const base = JSON.parse(manifest).version;
-  const from = alpha(base);
-  const to = alpha(version);
-  const delta = to.build - from.build;
+  const from = stable(base);
+  const to = stable(version);
+  const delta = to.patch - from.patch;
   if (from.series !== to.series || delta < 0)
-    throw new Error("Invalid preview series or downgrade");
+    throw new Error("Invalid release series or downgrade");
   const android = read("android/build.sh");
   const ios = read("ios/project.yml");
+  if (!ios.includes(`MARKETING_VERSION: "${base}"`))
+    throw new Error("iOS marketing version must match package.json");
   const code = Number(/ANDROID_VERSION_CODE:-(\d+)}/.exec(android)?.[1]) + delta;
   const build = Number(/CURRENT_PROJECT_VERSION: (\d+)/.exec(ios)?.[1]) + delta;
   if (!Number.isSafeInteger(code) || code > 2100000000 || !Number.isSafeInteger(build)) {
@@ -46,10 +48,9 @@ export function stamp(version, read = (file) => readFileSync(file, "utf8")) {
       /ANDROID_VERSION_CODE:-\d+}/,
       `ANDROID_VERSION_CODE:-${code}}`,
     ),
-    "ios/project.yml": ios.replace(
-      /CURRENT_PROJECT_VERSION: \d+/,
-      `CURRENT_PROJECT_VERSION: ${build}`,
-    ),
+    "ios/project.yml": ios
+      .replace(`MARKETING_VERSION: "${base}"`, `MARKETING_VERSION: "${version}"`)
+      .replace(/CURRENT_PROJECT_VERSION: \d+/, `CURRENT_PROJECT_VERSION: ${build}`),
     "docs/containers.md": read("docs/containers.md").replaceAll(base, version),
   };
 }

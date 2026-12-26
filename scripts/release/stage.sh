@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Only the named files from this run may enter a release.
 set -euo pipefail
-[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 mkdir release
 for arch in amd64 arm64; do
   name="remote-browser-$VERSION-linux-$arch.tar.gz"

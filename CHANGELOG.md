@@ -4,7 +4,13 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
+- Publish a stable GitHub release after a pull request merges into main and all release checks pass.
 - Add Hybrid view for missing video, Canvas/WebGL and empty embedded frames while keeping surrounding DOM text selectable.
+
+## [0.2.0-alpha.8] - 2026-12-25
+
 - Pin a tab on Android while a PC uses another tab on the same host.
 - Create a verified prerelease from GitHub Actions with automatic alpha numbering and checksums for all platforms.
 
@@ -67,7 +73,9 @@ Notable changes to Remote Browser are recorded here.
 - Loopback-first Docker Compose deployment with generated credentials and an ephemeral profile.
 - Reproducible full-browser fidelity, OOPIF, media, security, and container acceptance gates.
 
-[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0-alpha.7...HEAD
+[Unreleased]: https://github.com/stdll00/remote-browser/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0
+[0.2.0-alpha.8]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.8
 [0.2.0-alpha.7]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.7
 [0.2.0-alpha.6]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.6
 [0.2.0-alpha.5]: https://github.com/stdll00/remote-browser/releases/tag/v0.2.0-alpha.5

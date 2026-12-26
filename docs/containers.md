@@ -1,13 +1,13 @@
 # Prebuilt container hosts
 
-The filenames below use `0.2.0-alpha.7` as an example. Use the number from your chosen preview.
+The filenames below use `0.2.0` as an example. Use the number from your chosen release.
 
 Pick the architecture of the **host** that runs Chromium. The viewing device can use a different CPU.
 
 | Docker engine | Typical host | Download both files from [Releases](https://github.com/stdll00/remote-browser/releases) |
 | --- | --- | --- |
-| `linux/amd64` | Intel or AMD Windows PC, Intel Mac, x86-64 Linux | `remote-browser-0.2.0-alpha.7-linux-amd64.tar.gz` and its `.sha256` |
-| `linux/arm64` | Apple silicon Mac, ARM64 Linux | `remote-browser-0.2.0-alpha.7-linux-arm64.tar.gz` and its `.sha256` |
+| `linux/amd64` | Intel or AMD Windows PC, Intel Mac, x86-64 Linux | `remote-browser-0.2.0-linux-amd64.tar.gz` and its `.sha256` |
+| `linux/arm64` | Apple silicon Mac, ARM64 Linux | `remote-browser-0.2.0-linux-arm64.tar.gz` and its `.sha256` |
 
 Start Docker Desktop in Linux container mode or Docker Engine with Compose v2. Use a local
 Docker context. Check the engine with `docker version --format '{{.Server.Os}}/{{.Server.Arch}}'`.
@@ -24,7 +24,7 @@ Use the WSL 2 backend. Save your two files together in a new private folder on N
 cloud sync folders. In PowerShell, in that folder, run the following for an Intel or AMD PC.
 
 ```powershell
-$name = "remote-browser-0.2.0-alpha.7-linux-amd64"
+$name = "remote-browser-0.2.0-linux-amd64"
 $expected = ((Get-Content "$name.tar.gz.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash "$name.tar.gz" -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
 tar.exe -xzf "$name.tar.gz"
@@ -45,7 +45,7 @@ Set `arch=amd64` for Intel, AMD or x64 WSL. On Linux you can substitute `sha256s
 
 ```bash
 arch=arm64
-name="remote-browser-0.2.0-alpha.7-linux-$arch"
+name="remote-browser-0.2.0-linux-$arch"
 shasum -a 256 -c "$name.tar.gz.sha256" &&
   tar -xzf "$name.tar.gz" &&
   cd "$name" &&
@@ -81,6 +81,6 @@ Desktop on physical Windows and Mac hosts and Echo Show hardware have not been v
 On a native Linux Docker host with Node, pnpm, jq, Git and GNU coreutils, run
 `pnpm package:amd64` or `pnpm package:arm64` in a clean checkout. Each command checks the
 engine architecture, builds both images and stages a tested archive with its checksum in
-`scripts/out/preview-<version>/`. The **Package preview** workflow with the **hosts** target
-runs both builds, verifies both checksums and attaches the files plus a combined SHA256SUMS to
-a matching empty prerelease draft on main. It never publishes automatically.
+`scripts/out/preview-<version>/`. The [Release workflow](preview.md#release-from-github-actions)
+runs both builds and verifies both checksums before publishing the archives and
+a combined `SHA256SUMS` file.

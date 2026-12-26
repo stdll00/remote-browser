@@ -1,16 +1,20 @@
 name: Release
-run-name: "Release · ${{ inputs.mode }} · ${{ github.ref_name }}"
+run-name: "Release · ${{ inputs.mode || github.event_name }} · ${{ github.ref_name }}"
 
 on:
+  # Use the trusted main revision, including merges from forks. This workflow
+  # also runs CI once for ordinary pushes, without giving them a release.
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
         description: What to do after all checks pass
         type: choice
         required: true
-        default: publish-prerelease
+        default: publish-release
         options:
-          - publish-prerelease
+          - publish-release
           - draft
           - verify-only
 
@@ -23,10 +27,14 @@ concurrency:
 
 jobs:
   plan:
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.plan.outputs.version }}
+      mode: ${{ steps.plan.outputs.mode }}
     steps:
       - name: Require a main branch run
         if: github.ref != 'refs/heads/main'
@@ -41,30 +49,22 @@ jobs:
         with:
           node-version-file: .nvmrc
       - id: plan
-        name: Pick the next available alpha
+        name: Verify the merge and choose the next release version
         env:
+          GH_TOKEN: ${{ github.token }}
           MODE: ${{ inputs.mode }}
-        run: |
-          set -euo pipefail
-          version=$(node scripts/release/version.mjs next)
-          existing=$(git tag --points-at HEAD --list 'v*-alpha.*')
-          if [[ "$MODE" != verify-only && -n "$existing" ]]; then
-            echo "::error::This commit already has a preview. Check Releases before trying again."
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Building v$version from $GITHUB_SHA ($MODE)" >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/release/plan.sh
 
   build:
-    name: Build and test v${{ needs.plan.outputs.version }}
+    name: Build and test ${{ needs.plan.outputs.version }}
     needs: plan
     uses: ./.github/workflows/ci.yml
     with:
-      preview_version: ${{ needs.plan.outputs.version }}
+      release_version: ${{ needs.plan.outputs.version }}
 
   release:
     needs: [plan, build]
-    if: github.ref == 'refs/heads/main' && needs.build.result == 'success'
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.plan.outputs.version != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -72,7 +72,7 @@ jobs:
       actions: read
     env:
       VERSION: ${{ needs.plan.outputs.version }}
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ needs.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,7 +83,7 @@ jobs:
       - name: Verify the seven downloads and prepare checksums
         run: bash scripts/release/stage.sh
       - name: Create and verify the GitHub release
-        if: inputs.mode != 'verify-only'
+        if: needs.plan.outputs.mode == 'publish-release' || needs.plan.outputs.mode == 'draft'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release/publish.sh
