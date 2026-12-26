@@ -1,6 +1,6 @@
 # Release checklist
 
-Use [Release in GitHub Actions](preview.md#release-from-github-actions) for the next alpha. The workflow stamps the build version, runs CI and generates release notes from merged changes.
+Review this list before merging into `main`. [Release in GitHub Actions](preview.md#release-from-github-actions) runs CI, verifies the uploads and publishes a stable release after each merge.
 
 ## Scope and provenance
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ci_run:
-        description: Successful CI run ID from a push to main for the draft's exact commit
+        description: Successful manual CI run ID on main for the draft's exact commit
         type: string
         required: true
 
@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           [[ $RUN =~ ^[0-9]+$ ]]
           revision=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -er '
-            select(.event=="push" and .head_branch=="main" and .path==".github/workflows/ci.yml"
+            select((.event=="workflow_dispatch" or .event=="push") and .head_branch=="main" and .path==".github/workflows/ci.yml"
               and .conclusion=="success") | .head_sha')
           [[ $revision =~ ^[0-9a-f]{40}$ ]]
           echo "revision=$revision" >> "$GITHUB_OUTPUT"

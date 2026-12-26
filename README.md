@@ -22,11 +22,11 @@ comparison. The left pane contains real, selectable text.
 > Read the [security model](docs/security.md) before exposing it beyond
 > localhost.
 
-Maintainers can [run Release in GitHub Actions](https://github.com/stdll00/remote-browser/actions/workflows/release.yml) to build, verify and publish the next preview. [Release options](docs/preview.md#release-from-github-actions)
+Merging a pull request into `main` starts [Release](https://github.com/stdll00/remote-browser/actions/workflows/release.yml). After CI and checksum verification pass, GitHub publishes the next stable release. [Release options](docs/preview.md#release-from-github-actions)
 
 ## Quick start
 
-[Download the AMD64 and ARM64 host preview](https://github.com/stdll00/remote-browser/releases) · [Install and verify](docs/containers.md) · [Forward your microphone](docs/microphone.md)
+[Download the latest AMD64 and ARM64 hosts](https://github.com/stdll00/remote-browser/releases/latest) · [Install and verify](docs/containers.md) · [Forward your microphone](docs/microphone.md)
 
 Run the host on a Windows PC, Mac or Linux machine. Pick **AMD64** for Intel
 or AMD and **ARM64** for Apple silicon. Each archive includes both Docker
@@ -37,15 +37,13 @@ images. Start with `./start.sh` or `.\start.ps1` in PowerShell. Open
 On your phone open the displayed address, sign in and approve the eight digits.
 See [device approval and Google sign-in](docs/sign-in.md).
 
-**Keep the page selectable when a player goes blank.** With a host built from
-source, choose **Hybrid** between **DOM** and **Pixel**. The driver keeps the
+**Keep the page selectable when a player goes blank.** Choose **Hybrid** between **DOM** and **Pixel**. The driver keeps the
 DOM mirror and receives small host images for missing video, Canvas/WebGL or
 an empty embedded frame. Open the latency indicator to see the **Hybrid regions**
 count. Choose **DOM** to stop the extra images, or **Pixel** for fast motion
 and pages with broader layout differences. [See the comparison](docs/troubleshooting.md#media-is-unavailable) · [How Hybrid works](docs/architecture.md#hybrid-view)
 
-**Pin a tab on Android.** With a host built from source, open a tab on your
-phone and tap **Pin tab**. The page keeps focus on the host while you work in
+**Pin a tab on Android.** Open a tab on your phone and tap **Pin tab**. The page keeps focus on the host while you work in
 a different tab from your PC. Tap **Unpin** to follow the shared tab again.
 See [how pinning works](docs/preview.md#pin-a-tab-on-the-host).
 

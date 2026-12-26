@@ -6,7 +6,7 @@ sdk=${ANDROID_HOME:?Set ANDROID_HOME to your Android SDK}
 tools="$sdk/build-tools/35.0.0"
 platform="$sdk/platforms/android-35/android.jar"
 version=$(node -p 'require("./package.json").version')
-code=${ANDROID_VERSION_CODE:-20007}
+code=${ANDROID_VERSION_CODE:-20009}
 out="$PWD/scripts/out/android"
 mkdir -p "$out"
 work=$(mktemp -d)

@@ -10,7 +10,7 @@ platform="linux/$arch"
   exit 1
 }
 version=$(node -p 'require("./package.json").version')
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]+$ ]]
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
 revision=$(git rev-parse HEAD)
 name="remote-browser-$version-linux-$arch"
 out="$PWD/scripts/out/preview-$version"

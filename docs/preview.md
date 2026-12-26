@@ -1,6 +1,6 @@
-# Remote Browser previews
+# Remote Browser downloads
 
-[Download the preview](https://github.com/stdll00/remote-browser/releases)
+[Download the latest release](https://github.com/stdll00/remote-browser/releases/latest)
 
 ## Android
 
@@ -103,40 +103,50 @@ pnpm package:preview
 ```
 
 The last command runs the Java URL-policy tests, builds and verifies the APK,
-and stages the APK, static demo and checksums in `scripts/out/preview-0.2.0-alpha.7`.
+and stages the APK, static demo and checksums in `scripts/out/preview-0.2.0`.
 
 
 ## Release from GitHub Actions
 
-1. Merge the changes to `main` and review the [release checklist](release-checklist.md).
-2. Open [Actions → Release](https://github.com/stdll00/remote-browser/actions/workflows/release.yml) and click **Run workflow**.
-3. Keep **main** and **publish-prerelease** selected, then click **Run workflow**.
+Review the [release checklist](release-checklist.md) before merging. Merging a
+pull request into `main` triggers [Release](https://github.com/stdll00/remote-browser/actions/workflows/release.yml)
+automatically. GitHub publishes a regular release marked **Latest** when CI,
+packaging and checksum verification succeed. Direct pushes run CI only. Closing
+a PR without merging has no effect.
 
-The default publishes a public GitHub **prerelease** when all checks pass.
-Choose **draft** to leave the verified release private for manual review, or
-**verify-only** to run the same checks without creating a release or a tag.
-The run summary lists file hashes and links to the release when created.
+The workflow matches the push SHA to a merged PR on `main`. It runs the CI
+workflow once for that push and packages both Linux hosts, the Windows GPU host,
+APK, unsigned IPA, Simulator ZIP and demo. The release stays in draft until
+GitHub's SHA-256 digests match all 12 uploaded files, including the checksums.
+Each release targets the exact commit that passed CI.
 
-The workflow selects the next numeric alpha from the current package series
-and existing Git tags. It runs CI and builds the two Linux hosts, Windows GPU
-host, APK, unsigned IPA, Simulator ZIP and demo from the selected commit.
-The version and mobile build numbers are applied in disposable checkouts.
-The Git tag points to the original commit. No changes are pushed to main.
-To reproduce the version stamp in a clean checkout of the release tag, run
-`node scripts/release/version.mjs stamp 0.2.0-alpha.8` with your version.
-GitHub generates the change list and the workflow checks all 12 uploaded files
-against their local SHA-256 digests before publishing.
+The first stable tag is `v0.2.0`. Subsequent releases increment the patch number
+in the current package series. Alpha tags do not affect this calculation.
+Version stamping updates the disposable checkout, including the Android version
+code and the Apple marketing and build versions. To reproduce a release in a
+clean checkout of its tag, run `node scripts/release/version.mjs stamp 0.2.1`
+with the actual version. When starting a new major or minor series, update the
+base version in `package.json`, the container examples and the iOS marketing
+version together. Set mobile build numbers above the last published values.
 
-If main advances during a build, start a new run on the latest main. If a draft
-already exists, review its files and commit before publishing it manually.
-An interrupted upload can leave an incomplete draft. Discard that draft before
-starting a fresh run. Existing release assets and tags are never overwritten.
-Use the repository's built-in Actions token. No personal token is required.
+### Manual runs and recovery
 
+Select **Run workflow** on **Release** and choose **main**. The default
+**publish-release** runs the same checks and publishes a regular release.
+Choose **draft** to leave the verified uploads private or **verify-only** to
+validate the downloads without creating a tag or release. The built-in Actions
+token provides the required access.
+
+An existing stable tag on the same commit prevents duplicate publication.
+If `main` moves before publication, use the newer merge's run. If an upload
+leaves a draft, inspect its source and files before retrying. Discard incomplete
+drafts before starting a fresh run. Existing drafts, tags and assets are never
+overwritten by Release.
 
 ### Legacy workflows for manually versioned drafts
 
-After CI passes on main, create an empty GitHub prerelease draft for the
+These workflows apply only to manually versioned prerelease builds.
+After running **CI** manually on main, create an empty GitHub prerelease draft for the
 package version with a `v` prefix. Set the target to the full main commit SHA.
 Run **Package preview** from main with the **clients** target. It verifies the APK and ZIP, attaches both
 with SHA256SUMS to the matching draft, and compares the hosted playground
@@ -145,7 +155,7 @@ overwrites existing assets or publishes a draft.
 
 For a combined release, run **Package preview** with **hosts** first. Once
 both host archives are attached, run **Complete preview draft** from main.
-Enter the numeric ID of the successful **CI** push run on main for the
+Enter the numeric ID of the successful manual **CI** run on main for the
 draft's exact commit. The workflow builds Android and the WebRTC demo from
 that revision and fetches its Windows, iPhone and iPad artifacts. It checks
 the host archive digests before extending `SHA256SUMS`. Review the draft
