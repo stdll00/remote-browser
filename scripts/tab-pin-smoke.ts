@@ -136,6 +136,30 @@ export async function testTabPin(
     await page.locator('#pin-tab[aria-pressed="false"]').waitFor();
     await frame.locator("#japan").waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("remote-browser-pin")), null);
+
+    // Android is now following the PC. Neither a refusal nor a handoff should
+    // require a reconnect. The new driver must actually operate the shared page.
+    const identities = () =>
+      page
+        .locator("#presence-chrome li")
+        .evaluateAll((entries) => entries.map((entry) => entry.getAttribute("data-viewer-id")));
+    const initial = await identities();
+    assert.equal(initial.length, 2);
+    const request = page.getByRole("button", { name: "Request control" });
+    await request.tap();
+    await page.getByText("Waiting for approval…").waitFor();
+    await pc.getByRole("button", { name: "Decline" }).click();
+    await page.getByText("Declined", { exact: true }).waitFor();
+    assert(await address.isDisabled());
+    await request.tap();
+    await pc.getByRole("button", { name: "Give control" }).click();
+    await page.locator('#presence-chrome[data-viewer-role="driver"]').waitFor();
+    await pc.locator('#presence-chrome[data-viewer-role="follower"]').waitFor();
+    await waitForViewport();
+    await frame.locator("#italy").tap();
+    await pcFrame.locator('#italy[aria-pressed="true"]').waitFor();
+    assert.deepEqual(await identities(), initial);
+    console.log("Control declined, retried and granted without reconnecting either viewer");
   } finally {
     await pc.close();
   }

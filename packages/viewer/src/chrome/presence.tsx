@@ -1,15 +1,33 @@
 /** Compact presence and driver controls outside the replay iframe. */
-import type { PresenceEntry, Up } from "@mirror/protocol";
+import type { Down, PresenceEntry, Up } from "@mirror/protocol";
+
+export type DriverRequest = Extract<Down, { t: "driver-request" }>;
 
 export interface PresenceProps {
   viewers: readonly PresenceEntry[];
   viewerId: string | null;
   driverId: string | null;
+  canRequest: boolean;
+  requests: readonly DriverRequest[];
   send: (message: Up) => void;
 }
 
-export function Presence({ viewers, viewerId, driverId, send }: PresenceProps) {
+export function Presence({
+  viewers,
+  viewerId,
+  driverId,
+  canRequest,
+  requests,
+  send,
+}: PresenceProps) {
   const isDriver = viewerId !== null && viewerId === driverId;
+  const own = requests.find((request) => request.viewerId === viewerId);
+  const incoming = isDriver ? requests.find((request) => request.state === "pending") : undefined;
+  const requester = viewers.find((viewer) => viewer.id === incoming?.viewerId);
+  const respond = (accept: boolean) => {
+    if (incoming)
+      send({ t: "driver-response", to: incoming.viewerId, requestId: incoming.requestId, accept });
+  };
   return (
     <section
       id="presence-chrome"
@@ -32,14 +50,46 @@ export function Presence({ viewers, viewerId, driverId, send }: PresenceProps) {
           </li>
         ))}
       </ul>
-      {viewerId !== null && !isDriver && (
-        <button
-          type="button"
-          class="request-driver"
-          onClick={() => send({ t: "driver-transfer", to: viewerId })}
+      {viewerId !== null && driverId === null && <span class="driver-status">No driver</span>}
+      {viewerId !== null && !isDriver && driverId !== null && canRequest && (
+        <>
+          <span class="driver-status" role="status">
+            {own?.state === "declined" && "Declined"}
+            {own?.state === "expired" && "Expired"}
+            {own?.state === "pending" && "Waiting for approval…"}
+          </span>
+          {own?.state !== "pending" && (
+            <button
+              type="button"
+              class="request-driver"
+              title="Ask the current driver to give you control of the shared browser"
+              onClick={() => send({ t: "driver-request" })}
+            >
+              Request control
+            </button>
+          )}
+        </>
+      )}
+      {incoming && requester && (
+        <div
+          class="driver-prompt"
+          key={incoming.requestId}
+          role="group"
+          aria-label="Control request"
         >
-          Request driver
-        </button>
+          <p role="alert">
+            <strong>{requester.name}</strong> wants to control the shared browser. Giving control
+            switches you to view only.
+          </p>
+          <div>
+            <button type="button" onClick={() => respond(false)}>
+              Decline
+            </button>
+            <button type="button" onClick={() => respond(true)}>
+              Give control
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );

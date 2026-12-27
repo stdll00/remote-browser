@@ -303,7 +303,14 @@ body,
   text-transform: uppercase;
 }
 
+#presence-chrome .driver-status,
 #connection-state .request-driver {
+  flex: none;
+  white-space: nowrap;
+}
+
+#connection-state .request-driver,
+#connection-state .driver-prompt button:last-child {
   color: #fff;
   background: #2563eb;
 }
@@ -319,6 +326,44 @@ body,
   border: 0;
   border-radius: 5px;
   font-size: 11px;
+}
+
+.driver-prompt {
+  position: fixed;
+  z-index: 45;
+  top: min(158px, 26vh);
+  right: 12px;
+  width: min(340px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 12px;
+  color: #172033;
+  background: white;
+  font: 14px/1.4 system-ui;
+  box-shadow: 0 4px 20px #0004;
+}
+
+.driver-prompt p {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.driver-prompt div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+#connection-state .driver-prompt button {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+@media (max-width: 720px) {
+  /* Leave room for the request button instead of showing disabled input tools. */
+  #presence-chrome[data-viewer-role="follower"] + .session-tools {
+    display: none;
+  }
 }
 
 #mirror-host[aria-hidden="true"] {

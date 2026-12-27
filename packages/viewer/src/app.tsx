@@ -12,7 +12,7 @@ import { createScrollFilter } from "./pipeline/scroll";
 import { createRebuildRestoreHooks } from "./rebuild-restore";
 import { TabStrip } from "./chrome/tabstrip";
 import { UrlBar } from "./chrome/urlbar";
-import { Presence } from "./chrome/presence";
+import { Presence, type DriverRequest } from "./chrome/presence";
 import { ClipboardPrompt } from "./chrome/clipboard";
 import {
   dismissDownload,
@@ -118,6 +118,8 @@ export function App() {
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [canPin, setCanPin] = useState(false);
   const [driverId, setDriverId] = useState<string | null>(null);
+  const [canRequest, setCanRequest] = useState(false);
+  const [driverRequests, setDriverRequests] = useState<DriverRequest[]>([]);
   const [viewers, setViewers] = useState<Extract<Down, { t: "presence" }>["viewers"]>([]);
   const [clipboardText, setClipboardText] = useState<string | null>(null);
   const [clipboardError, setClipboardError] = useState<string | null>(null);
@@ -309,8 +311,10 @@ export function App() {
           scheduleViewport(0);
         }
         if (message.t === "driver") {
-          controlId = message.viewerId;
+          if (controlId !== (message.viewerId ?? "")) setDriverRequests([]);
+          controlId = message.viewerId ?? "";
           setDriverId(message.viewerId);
+          setCanRequest(message.canRequest === true);
           const wasDriver = driver;
           driver = viewerId !== null && message.viewerId === viewerId;
           if (!driver) {
@@ -321,6 +325,13 @@ export function App() {
           // Presence rebroadcasts the current driver on every join. Only a real role transition
           // needs a fresh measurement; resending an unchanged view rebuilds the remote epoch.
           if (driver && !wasDriver) scheduleViewport(0);
+        }
+        if (message.t === "driver-request") {
+          setDriverRequests((previous) => {
+            const next = previous.filter((entry) => entry.viewerId !== message.viewerId);
+            if (message.state === "pending" || message.viewerId === viewerId) next.push(message);
+            return next;
+          });
         }
         if (message.t === "presence") setViewers(message.viewers);
         if (message.t === "clip") {
@@ -387,6 +398,8 @@ export function App() {
         onStateChange(state, reconnected) {
           setConnection(state);
           if (state === "closed") {
+            setCanRequest(false);
+            setDriverRequests([]);
             sound.stop();
             textDelivery.disconnect();
             mic.stop();
@@ -468,6 +481,8 @@ export function App() {
           viewers={viewers}
           viewerId={viewerId}
           driverId={driverId}
+          canRequest={canRequest}
+          requests={driverRequests}
           send={(message) => socketRef.current?.send(message)}
         />
         <div class="session-tools">

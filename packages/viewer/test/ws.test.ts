@@ -104,7 +104,7 @@ describe("connectGateway", () => {
     expect(sockets).toHaveLength(2);
   });
 
-  it("restores geometry without replaying disconnected edits into a new document", () => {
+  it("restores geometry without replaying disconnected edits or control handoffs", () => {
     const sockets: FakeSocket[] = [];
     let gateway: ReturnType<typeof connectGateway>;
     gateway = connectGateway("ws://example.test/ws", () => {}, {
@@ -134,6 +134,9 @@ describe("connectGateway", () => {
     gateway.send({ t: "text", tab: "T1", insert: "東京", inputId: 1 });
     gateway.send({ t: "value", tab: "T1", nodeId: 2, value: "test", inputId: 2 });
     gateway.send({ t: "ime", tab: "T1", text: "変換", selStart: 0, selEnd: 2 });
+    gateway.send({ t: "driver-request" });
+    gateway.send({ t: "driver-response", requestId: "r1", to: "v2", accept: true });
+    gateway.send({ t: "driver-transfer", to: "v2" });
     vi.advanceTimersByTime(25);
     sockets[1]!.open();
 

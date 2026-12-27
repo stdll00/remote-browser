@@ -4,6 +4,8 @@ Notable changes to Remote Browser are recorded here.
 
 ## [Unreleased]
 
+- Fix the unresponsive **Request driver** button. **Request control** now asks the current driver to approve or decline a handoff.
+
 ## [0.2.0] - 2026-12-26
 
 - Publish a stable GitHub release after a pull request merges into main and all release checks pass.

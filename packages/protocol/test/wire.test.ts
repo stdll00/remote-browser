@@ -40,6 +40,8 @@ describe("wire envelope", () => {
         maxTotalBytes: 524_288_000,
       },
       { t: "driver", viewerId: "v1" },
+      { t: "driver", viewerId: null },
+      { t: "driver-request", viewerId: "v2", requestId: "r1", state: "pending" },
       { t: "presence", viewers: [{ id: "v1", name: "me" }] },
     ];
     for (const m of msgs) expect(decodeDown(encodeMsg(m))).toEqual(m);
@@ -73,6 +75,8 @@ describe("wire envelope", () => {
       { t: "scroll", tab: "T1", nodeId: 0, x: 0, y: 500 },
       { t: "nav", tab: "T1", action: "go", url: "https://x/" },
       { t: "resync-req", tab: "T1", reason: "seq gap" },
+      { t: "driver-request" },
+      { t: "driver-response", to: "v2", requestId: "r1", accept: true },
       { t: "driver-transfer", to: "v2" },
       {
         t: "rtc-sig",

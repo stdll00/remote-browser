@@ -74,6 +74,10 @@ Compose deployment.
   rejects input to a pinned tab from other connections. A pin selects a page
   in the existing shared profile and provides no isolation between accounts.
   Read-only invites cannot acquire a pin, including during reconnects.
+- A viewer can ask the current shared driver for control. Granting a request transfers
+  shared input rights for that connection, including to a viewer invite. It does not
+  change the invite, grant pin access or authorize device sign-in. Requests expire after
+  30 seconds and are cancelled when either party leaves or pins a tab or the driver changes.
 - rrweb masking of password values;
 - sealed asset tokens and resolution-time private-address rejection;
 - one-time download redemption;
