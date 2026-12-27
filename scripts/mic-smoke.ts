@@ -52,6 +52,22 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
   page.once("dialog", (dialog) => dialog.dismiss());
   await button.tap();
   assert.equal(count(), 0);
+
+  // Revalidate the viewer document while keeping the remote app open. Sharing
+  // must start only after fresh consent and still deliver audio to the host.
+  // The new connection cannot deliver a tap until it acknowledges its viewport.
+  const ready = page
+    .waitForEvent("websocket")
+    .then((socket) =>
+      socket.waitForEvent(
+        "framesent",
+        ({ payload }) => JSON.parse(String(payload)).t === "view-ack",
+      ),
+    );
+  await Promise.all([ready, page.reload()]);
+  await frame.locator("#listen").waitFor();
+  assert.equal(await button.getAttribute("aria-pressed"), "false");
+
   async function share() {
     const prompt = page.waitForEvent("dialog");
     const click = button.tap();
@@ -104,5 +120,7 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
   await page.getByRole("button", { name: "Reload" }).tap();
   await page.getByRole("button", { name: "Share mic" }).waitFor();
   await frame.getByText("Ready", { exact: true }).waitFor();
-  console.log("Remote microphone signal, consent, track stop and navigation cleanup confirmed");
+  console.log(
+    "Microphone consent and signal after viewer reload, track stop and navigation cleanup confirmed",
+  );
 }

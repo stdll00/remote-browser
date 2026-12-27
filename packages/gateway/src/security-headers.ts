@@ -26,11 +26,16 @@ export const SECURITY_HEADERS = {
 
 export function registerSecurityHeaders(app: FastifyInstance): void {
   app.addHook("onSend", async (request, reply, payload) => {
-    // Only the viewer shell may request capture. Keep the gate, assets and downloads denied.
+    // Browsers merge 304 headers into the cached 200. Fastify omits Content-Type
+    // on revalidation, so keep the same policy only for the viewer entry points.
+    const revalidated = reply.statusCode === 304;
+    const contentType = reply.getHeader("content-type");
     if (
       /^\/(?:index\.html)?(?:\?|$)/.test(request.url) &&
-      reply.statusCode === 200 &&
-      String(reply.getHeader("content-type")).startsWith("text/html") &&
+      (request.method === "GET" || request.method === "HEAD") &&
+      (reply.statusCode === 200 || revalidated) &&
+      ((revalidated && contentType === undefined) ||
+        (typeof contentType === "string" && /^text\/html(?:\s*;|$)/i.test(contentType))) &&
       !reply.hasHeader("permissions-policy")
     ) {
       reply.header(

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ACCESS_COOKIE, createAccessGate } from "./auth/access-gate";
+import { registerSecurityHeaders, SECURITY_HEADERS } from "./security-headers";
 import { gatewayHost, registerViewerStatic } from "./serving";
 
 const roots: string[] = [];
@@ -17,8 +18,10 @@ describe("gateway production serving", () => {
     const root = await mkdtemp(join(tmpdir(), "mirror-viewer-dist-test-"));
     roots.push(root);
     await writeFile(join(root, "index.html"), "<!doctype html><title>Mirror viewer</title>");
+    await writeFile(join(root, "other.html"), "<!doctype html><title>Other page</title>");
 
     const app = Fastify();
+    registerSecurityHeaders(app);
     const gate = createAccessGate({
       password: "correct",
       secret: Buffer.from("serving-test-secret"),
@@ -31,6 +34,7 @@ describe("gateway production serving", () => {
     const blocked = await app.inject({ url: "/" });
     expect(blocked.statusCode).toBe(302);
     expect(blocked.headers.location).toBe("/gate");
+    expect(blocked.headers["permissions-policy"]).toBe(SECURITY_HEADERS["permissions-policy"]);
 
     const granted = await app.inject({
       method: "POST",
@@ -42,10 +46,26 @@ describe("gateway production serving", () => {
     const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
     expect(cookie).toContain(`${ACCESS_COOKIE}=`);
 
-    const response = await app.inject({ url: "/", headers: { cookie } });
-    expect(response.statusCode).toBe(200);
-    expect(response.headers["content-type"]).toContain("text/html");
-    expect(response.body).toContain("<title>Mirror viewer</title>");
+    for (const url of ["/", "/index.html?reload=1", "/other.html"]) {
+      const response = await app.inject({ url, headers: { cookie } });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toContain("text/html");
+      if (url === "/other.html") {
+        expect(response.headers["permissions-policy"]).toBe(SECURITY_HEADERS["permissions-policy"]);
+      } else {
+        expect(response.body).toContain("<title>Mirror viewer</title>");
+        expect(response.headers["permissions-policy"]).toContain("microphone=(self)");
+      }
+
+      const revalidated = await app.inject({
+        url,
+        headers: { cookie, "if-none-match": response.headers.etag },
+      });
+      expect(revalidated.statusCode).toBe(304);
+      expect(revalidated.headers["permissions-policy"]).toBe(
+        response.headers["permissions-policy"],
+      );
+    }
     expect((await app.inject({ url: "/healthz" })).statusCode).toBe(200);
     await app.close();
   });
