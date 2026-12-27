@@ -56,15 +56,14 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
   // Revalidate the viewer document while keeping the remote app open. Sharing
   // must start only after fresh consent and still deliver audio to the host.
   // The new connection cannot deliver a tap until it acknowledges its viewport.
-  const ready = page
-    .waitForEvent("websocket")
-    .then((socket) =>
-      socket.waitForEvent(
-        "framesent",
-        ({ payload }) => JSON.parse(String(payload)).t === "view-ack",
-      ),
+  const ready = page.waitForEvent("websocket").then(async (socket) => {
+    await socket.waitForEvent(
+      "framesent",
+      ({ payload }) => JSON.parse(String(payload)).t === "view-ack",
     );
-  await Promise.all([ready, page.reload()]);
+    return socket;
+  });
+  const [socket] = await Promise.all([ready, page.reload()]);
   await frame.locator("#listen").waitFor();
   assert.equal(await button.getAttribute("aria-pressed"), "false");
 
@@ -91,6 +90,13 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
     };
   });
   await share();
+  // "Stop mic" confirms the start command. A subsequent live heartbeat
+  // confirms the host has accepted audio from this connection.
+  await socket.waitForEvent("framereceived", ({ payload }) => {
+    const message = JSON.parse(String(payload));
+    return message.t === "mic-state" && message.state === "live";
+  });
+  assert(count() > 0);
   const sound = page.locator("#sound");
   await sound.tap();
   await frame.locator("#listen").tap();
