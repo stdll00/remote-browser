@@ -150,8 +150,15 @@ export type Down =
       maxFileBytes: number;
       maxTotalBytes: number;
     }
-  /** Announces the current driver's viewerId. */
-  | { t: "driver"; viewerId: string }
+  /** No shared driver is available when only pinned drivers remain. */
+  | { t: "driver"; viewerId: string | null; canRequest?: boolean }
+  /** Sent only to the requester and the current shared driver. */
+  | {
+      t: "driver-request";
+      viewerId: string;
+      requestId: string;
+      state: "pending" | "declined" | "expired" | "cancelled";
+    }
   | { t: "clip"; text: string; tab: TabId }
   | { t: "presence"; viewers: PresenceEntry[] };
 
@@ -237,6 +244,9 @@ export type Up =
   /** Pull one mirrored element by id. The viewer never specifies a screenshot rectangle. */
   | { t: "surface"; tab: TabId; epoch: number; request: number; nodeId: number }
   | { t: "resync-req"; tab: TabId; reason: string }
+  /** The gateway derives both parties from the connection and its session. */
+  | { t: "driver-request" }
+  | { t: "driver-response"; to: string; requestId: string; accept: boolean }
   | { t: "driver-transfer"; to: string }
   /**
    * Viewer -> agent WebRTC signaling. The gateway attaches the authenticated viewer identity;
@@ -270,6 +280,7 @@ const DOWN_TAGS: ReadonlySet<string> = new Set([
   "download",
   "filepick",
   "driver",
+  "driver-request",
   "clip",
   "presence",
 ]);
@@ -289,6 +300,8 @@ const UP_TAGS: ReadonlySet<string> = new Set([
   "mode",
   "surface",
   "resync-req",
+  "driver-request",
+  "driver-response",
   "driver-transfer",
   "rtc-sig",
   "clip",

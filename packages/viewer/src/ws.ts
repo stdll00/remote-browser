@@ -146,6 +146,14 @@ export function connectGateway(
 
   return {
     send(msg) {
+      // A handoff belongs to this connection and must never reach a later session.
+      if (
+        (msg.t === "driver-request" ||
+          msg.t === "driver-response" ||
+          msg.t === "driver-transfer") &&
+        socket?.readyState !== OPEN
+      )
+        return;
       // A new session may have a different editor. Never replay disconnected edits.
       if (
         socket?.readyState !== OPEN &&

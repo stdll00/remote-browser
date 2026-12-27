@@ -10,6 +10,8 @@ import { randomUUID } from "node:crypto";
 import type { SessionRole } from "../auth/invite";
 
 type ViewMsg = Extract<Up, { t: "view" }>;
+type DriverRequest = Extract<Down, { t: "driver-request" }>;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 export type RoleSender = (msg: Down, serialized: string) => void;
 
@@ -67,6 +69,7 @@ interface Peer {
   send: RoleSender;
   latestViewport?: ViewMsg;
   pin?: string;
+  request?: { id: string; driver: Peer; timer: NodeJS.Timeout };
 }
 
 interface RoleSession {
@@ -98,6 +101,24 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
   // Target IDs belong to one Chromium process. A pinned driver may operate only
   // its own target. The ordinary driver keeps the tab strip and all other tabs.
   const owners = new Map<string, Peer>();
+
+  function finishRequest(peer: Peer, state?: Exclude<DriverRequest["state"], "pending">) {
+    const request = peer.request;
+    if (!request) return;
+    clearTimeout(request.timer);
+    delete peer.request;
+    // A successful handoff is announced by the authoritative driver change.
+    if (!state) return;
+    const message: DriverRequest = {
+      t: "driver-request",
+      viewerId: peer.viewerId,
+      requestId: request.id,
+      state,
+    };
+    if (peers.has(peer.viewerId)) send(peer, message);
+    if (peers.has(request.driver.viewerId)) send(request.driver, message);
+  }
+
   function setPin(viewerId: string, tab?: string): boolean {
     const peer = peers.get(viewerId);
     if (!peer || peer.inviteRole !== "driver" || peer.pin === tab) return false;
@@ -178,6 +199,7 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
       if (peer === undefined) return;
       const session = sessions.get(peer.sessionId);
       peers.delete(viewerId);
+      finishRequest(peer, "cancelled");
       if (peer.pin) {
         owners.delete(peer.pin);
         options.onPinChange?.(viewerId, peer.pin, false);
@@ -238,11 +260,43 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
           return "dropped";
       }
       if (msg.t === "view") peer.latestViewport = { ...msg };
-      if (msg.t === "driver-transfer") {
+      if (msg.t === "driver-request") {
+        if (peer.pin || !session.driverId || session.driverId === viewerId) return "dropped";
+        const driver = session.peers.get(session.driverId);
+        if (!driver || driver.pin) return "dropped";
+        if (peer.request) return "handled";
+        const requestId = randomUUID();
+        const timer = setTimeout(() => finishRequest(peer, "expired"), REQUEST_TIMEOUT_MS);
+        timer.unref();
+        peer.request = { id: requestId, driver, timer };
+        const request: DriverRequest = {
+          t: "driver-request",
+          viewerId,
+          requestId,
+          state: "pending",
+        };
+        send(peer, request);
+        send(driver, request);
+        return "handled";
+      }
+      if (msg.t === "driver-transfer" || msg.t === "driver-response") {
         if (session.driverId !== viewerId) return "dropped";
         const target = session.peers.get(msg.to);
         if (target === undefined || target.pin || target.viewerId === viewerId) return "dropped";
+        if (msg.t === "driver-response") {
+          if (
+            target.request?.driver !== peer ||
+            target.request.id !== msg.requestId ||
+            typeof msg.accept !== "boolean"
+          )
+            return "dropped";
+          if (!msg.accept) {
+            finishRequest(target, "declined");
+            return "handled";
+          }
+        }
 
+        finishRequest(target);
         session.driverId = target.viewerId;
         options.onDriverChange?.({
           sessionId: peer.sessionId,
@@ -271,10 +325,16 @@ export function createRoleManager(options: RoleManagerOptions = {}): RoleManager
   }
 
   function broadcastDriver(session: RoleSession): void {
-    const shared = session.driverId ?? [...session.peers.values()].find((p) => p.pin)?.viewerId;
     for (const peer of session.peers.values()) {
-      const id = peer.pin ? peer.viewerId : shared;
-      if (id !== undefined) send(peer, { t: "driver", viewerId: id });
+      if (peer.request && (peer.pin || peer.request.driver.viewerId !== session.driverId)) {
+        finishRequest(peer, "cancelled");
+      }
+      const id = peer.pin ? peer.viewerId : session.driverId;
+      send(peer, {
+        t: "driver",
+        viewerId: id ?? null,
+        ...(id && id !== peer.viewerId ? { canRequest: true } : {}),
+      });
     }
   }
 

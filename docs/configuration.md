@@ -86,3 +86,15 @@ pnpm invite dev viewer 3600
 The tool prints a `/join#...` URL. The token stays in the fragment so it is not sent in the HTTP
 request line. Send invite URLs only through an appropriate private channel. Use `driver` instead
 of `viewer` only when remote control is intended.
+
+### Handing over control
+
+The **Driver** badge marks the connection that can operate the shared browser.
+On another device, select **Request control**. The current driver sees the requesting
+connection's name and can choose **Give control** or **Decline**. Verify who is asking
+before granting control. The new driver can interact with pages signed in to your accounts.
+The former driver can still watch and can request control back.
+
+Requests expire after 30 seconds. A declined or expired request can be retried.
+If the toolbar says **No driver**, connect a full-access device without a tab pin
+or unpin a device first. A pinned device controls only its own tab.

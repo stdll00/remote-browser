@@ -126,7 +126,7 @@ describe("SEC-2 roles", () => {
       sessionId: "s1",
       serverTs: 123,
     });
-    expect(second.messages).toContainEqual({ t: "driver", viewerId: "a" });
+    expect(second.messages).toContainEqual({ t: "driver", viewerId: "a", canRequest: true });
     expect(second.messages).toContainEqual({
       t: "presence",
       viewers: [
@@ -134,6 +134,105 @@ describe("SEC-2 roles", () => {
         { id: "b", name: "B" },
       ],
     });
+  });
+
+  it("routes requests privately and requires the current driver's explicit approval", async () => {
+    const changed = vi.fn();
+    const roles = createRoleManager({ onDriverChange: changed });
+    const forward = vi.fn();
+    const driver = collector(),
+      viewer = collector(),
+      other = collector();
+    roles.connect({ sessionId: "s", inviteRole: "driver", viewerId: "a", ...driver });
+    roles.connect({ sessionId: "s", inviteRole: "viewer", viewerId: "b", ...viewer });
+    roles.connect({ sessionId: "s", inviteRole: "driver", viewerId: "c", ...other });
+    roles.connect({ sessionId: "other", inviteRole: "driver", viewerId: "d", ...other });
+    const request = { t: "driver-request" } as const;
+    expect(await roles.routeUp("b", { t: "driver-transfer", to: "b" }, forward)).toBe("dropped");
+    expect(await roles.routeUp("a", { t: "driver-transfer", to: "a" }, forward)).toBe("dropped");
+    expect(await roles.routeUp("a", request, forward)).toBe("dropped");
+    // Additional wire fields must not let the caller impersonate another peer.
+    const spoofed = { ...request, viewerId: "c", to: "d" };
+    await roles.routeUp("b", spoofed, forward);
+    await roles.routeUp("b", request, forward);
+    const pending = driver.messages.at(-1);
+    if (pending?.t !== "driver-request") throw new Error("missing request");
+    expect(pending).toMatchObject({ viewerId: "b", state: "pending" });
+    expect(driver.messages.filter((m) => m.t === "driver-request")).toEqual([pending]);
+    expect(viewer.messages.at(-1)).toEqual(pending);
+    expect(other.messages.some((m) => m.t === "driver-request")).toBe(false);
+    const reply = {
+      t: "driver-response",
+      to: "b",
+      requestId: pending.requestId,
+      accept: true,
+    } as const;
+    for (const id of ["b", "c", "d"]) {
+      expect(await roles.routeUp(id, reply, forward)).toBe("dropped");
+    }
+    expect(await roles.routeUp("a", { ...reply, to: "c" }, forward)).toBe("dropped");
+    expect(await roles.routeUp("a", { ...reply, accept: "false" } as unknown as Up, forward)).toBe(
+      "dropped",
+    );
+    expect(await roles.routeUp("a", { ...reply, accept: false }, forward)).toBe("handled");
+    expect(viewer.messages.at(-1)).toEqual({ ...pending, state: "declined" });
+    await roles.routeUp("b", request, forward);
+    expect(await roles.routeUp("a", reply, forward)).toBe("dropped");
+    expect(await roles.routeUp("b", key, forward)).toBe("dropped");
+    expect(changed).not.toHaveBeenCalled();
+    const retry = driver.messages.at(-1);
+    if (retry?.t !== "driver-request") throw new Error("missing retry");
+    expect(await roles.routeUp("a", { ...reply, requestId: retry.requestId }, forward)).toBe(
+      "handled",
+    );
+    expect(changed).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: "a", to: "b", reason: "transfer" }),
+    );
+    expect(forward).not.toHaveBeenCalled();
+    expect(await roles.routeUp("a", key, forward)).toBe("dropped");
+    expect(await roles.routeUp("b", key, forward)).toBe("forwarded");
+  });
+
+  it("invalidates requests on timeout, pin, driver change and disconnect", async () => {
+    vi.useFakeTimers();
+    try {
+      const roles = createRoleManager();
+      const driver = collector(),
+        follower = collector();
+      roles.connect({ sessionId: "s", inviteRole: "driver", viewerId: "a", ...driver });
+      roles.connect({ sessionId: "s", inviteRole: "driver", viewerId: "b", ...follower });
+      const request = () => roles.routeUp("b", { t: "driver-request" }, vi.fn());
+      await request();
+      vi.advanceTimersByTime(30_000);
+      expect(follower.messages.at(-1)).toMatchObject({ state: "expired" });
+      expect(driver.messages.at(-1)).toMatchObject({ state: "expired" });
+      await request();
+      roles.setPin("b", "tab");
+      expect(driver.messages).toContainEqual(
+        expect.objectContaining({ viewerId: "b", state: "cancelled" }),
+      );
+      expect(await request()).toBe("dropped");
+      roles.setPin("b");
+      await request();
+      roles.setPin("a", "tab");
+      expect(roles.isDriver("b")).toBe(true);
+      expect(follower.messages.filter((m) => m.t === "driver-request").at(-1)).toMatchObject({
+        state: "cancelled",
+      });
+      roles.setPin("a");
+      await roles.routeUp("a", { t: "driver-request" }, vi.fn());
+      roles.disconnect("a");
+      expect(follower.messages).toContainEqual(
+        expect.objectContaining({ viewerId: "a", state: "cancelled" }),
+      );
+      roles.connect({ sessionId: "s", inviteRole: "viewer", viewerId: "guest", ...driver });
+      roles.setPin("b", "tab");
+      expect(driver.messages.at(-1)).toEqual({ t: "driver", viewerId: null });
+      expect(await roles.routeUp("guest", { t: "driver-request" }, vi.fn())).toBe("dropped");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("transfers input rights and reruns D7 with the new driver's viewport", async () => {
@@ -169,7 +268,7 @@ describe("SEC-2 roles", () => {
       });
       expect(roles.isDriver("a")).toBe(false);
       expect(roles.isDriver("b")).toBe(true);
-      expect(driver.messages).toContainEqual({ t: "driver", viewerId: "b" });
+      expect(driver.messages).toContainEqual({ t: "driver", viewerId: "b", canRequest: true });
       expect(agreement.gate.allowsInput("b", "t1")).toBe(false);
       await vi.advanceTimersByTimeAsync(300);
       expect(sendMetrics).toHaveBeenCalledWith("cdp-1", "Emulation.setDeviceMetricsOverride", {

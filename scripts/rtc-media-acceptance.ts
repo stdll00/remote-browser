@@ -687,18 +687,18 @@ async function main(): Promise<void> {
 
     // DOM clicks still reach the source media and rrweb mutations keep flowing while paused.
     const mirrorVideo = driver.frameLocator("#mirror-host iframe").locator("#media");
-    const waitForStableViewportAgreement = () =>
+    const waitForStableViewportAgreement = (tab = initial.tab, since = 0) =>
       waitFor("stable viewport agreement before input", () => {
         let lastView = -1;
-        for (let index = 0; index < wireDebug.length; index += 1) {
+        for (let index = since; index < wireDebug.length; index += 1) {
           const message = wireDebug[index]!;
-          if (message.t === "view" && message.tab === initial.tab) lastView = index;
+          if (message.t === "view" && message.tab === tab) lastView = index;
         }
         if (lastView < 0) return undefined;
         const observedAt = wireDebug[lastView]!.__observedAt;
         const acknowledged = wireDebug
           .slice(lastView + 1)
-          .some((message) => message.t === "view-ack" && message.tab === initial.tab);
+          .some((message) => message.t === "view-ack" && message.tab === tab);
         return acknowledged && typeof observedAt === "number" && Date.now() - observedAt >= 1_500
           ? true
           : undefined;
@@ -831,6 +831,7 @@ async function main(): Promise<void> {
     const switchedBack = await waitForLiveTrack(driver, onSecondTab.created + 1);
     assert(switchedBack.closed > onSecondTab.closed, "tab switch did not close its peer");
 
+    const beforeClose = wireDebug.length;
     await driver.locator(".browser-tab[data-active='true'] .tab-close").click();
     await waitFor("closed tab removed", async () =>
       (await getState(gatewayUrl)).tabs.length === 1 ? true : undefined,
@@ -841,6 +842,9 @@ async function main(): Promise<void> {
 
     // captureStream absence produces an explicit notice; Page.startScreencast still paints px.
     const remaining = (await getState(gatewayUrl)).tabs[0]!;
+    // The live track can arrive before the tab switch's viewport snapshot replaces
+    // the iframe. Finish that handoff before tracking DOM identity across Hybrid.
+    await waitForStableViewportAgreement(remaining.tab, beforeClose);
     await navigate(gatewayUrl, remaining.tab, `${fixture.baseUrl}/fallback`);
     await waitFor("media unavailable notice", async () => {
       const notice = await driver

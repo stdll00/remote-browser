@@ -2,7 +2,7 @@
 import type { ComponentChildren, VNode } from "preact";
 import type { Up } from "@mirror/protocol";
 import { describe, expect, it } from "vitest";
-import { Presence } from "./presence";
+import { Presence, type PresenceProps } from "./presence";
 
 type TestVNode = VNode<Record<string, unknown>>;
 
@@ -30,16 +30,23 @@ function textContent(value: ComponentChildren): string {
   return String(value);
 }
 
-describe("P3-VIEWERS-V", () => {
+describe("Presence", () => {
+  const props: PresenceProps = {
+    viewers: [
+      { id: "viewer-driver", name: "Avery" },
+      { id: "viewer-me", name: "Morgan" },
+    ],
+    viewerId: "viewer-me",
+    driverId: "viewer-driver",
+    canRequest: true,
+    requests: [],
+    send: () => {},
+  };
+
   it("renders presence and driver state and lets a follower request control", () => {
     const sent: Up[] = [];
     const tree = Presence({
-      viewers: [
-        { id: "viewer-driver", name: "Avery" },
-        { id: "viewer-me", name: "Morgan" },
-      ],
-      viewerId: "viewer-me",
-      driverId: "viewer-driver",
+      ...props,
       send: (message) => sent.push(message),
     });
     const nodes = descendants(tree);
@@ -59,7 +66,45 @@ describe("P3-VIEWERS-V", () => {
     ).toMatchObject({ "data-driver": "true" });
 
     (request?.props.onClick as () => void)();
-    expect(sent).toEqual([{ t: "driver-transfer", to: "viewer-me" }]);
+    expect(sent).toEqual([{ t: "driver-request" }]);
     expect(nodes.some((node) => node.type === "iframe")).toBe(false);
+  });
+
+  it("shows progress and allows retry only after a declined or expired request", () => {
+    for (const state of ["pending", "declined", "expired"] as const) {
+      const tree = Presence({
+        ...props,
+        requests: [{ t: "driver-request", viewerId: "viewer-me", requestId: "r", state }],
+      });
+      expect(textContent(tree)).toContain(
+        state === "pending" ? "Waiting for approval" : state === "expired" ? "Expired" : "Declined",
+      );
+      expect(textContent(tree).includes("Request control")).toBe(state !== "pending");
+      expect(textContent(tree)).not.toContain("Give control");
+    }
+  });
+
+  it("hides requests without a shared driver or gateway support", () => {
+    expect(textContent(Presence({ ...props, driverId: null }))).toContain("No driver");
+    expect(textContent(Presence({ ...props, canRequest: false }))).not.toContain("Request control");
+  });
+
+  it("lets the driver respond only to the displayed request", () => {
+    const sent: Up[] = [];
+    const tree = Presence({
+      ...props,
+      viewerId: "viewer-driver",
+      canRequest: false,
+      requests: [{ t: "driver-request", viewerId: "viewer-me", requestId: "r", state: "pending" }],
+      send: (message) => sent.push(message),
+    });
+    expect(textContent(tree)).toContain("Morgan wants to control");
+    for (const node of descendants(tree).filter((node) => node.type === "button")) {
+      (node.props.onClick as () => void)();
+    }
+    expect(sent).toEqual([
+      { t: "driver-response", to: "viewer-me", requestId: "r", accept: false },
+      { t: "driver-response", to: "viewer-me", requestId: "r", accept: true },
+    ]);
   });
 });
