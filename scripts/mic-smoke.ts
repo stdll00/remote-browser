@@ -52,6 +52,21 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
   page.once("dialog", (dialog) => dialog.dismiss());
   await button.tap();
   assert.equal(count(), 0);
+
+  // Revalidate the viewer document while keeping the remote app open. Sharing
+  // must start only after fresh consent and still deliver audio to the host.
+  // The new connection cannot deliver a tap until it acknowledges its viewport.
+  const ready = page.waitForEvent("websocket").then(async (socket) => {
+    await socket.waitForEvent(
+      "framesent",
+      ({ payload }) => JSON.parse(String(payload)).t === "view-ack",
+    );
+    return socket;
+  });
+  const [socket] = await Promise.all([ready, page.reload()]);
+  await frame.locator("#listen").waitFor();
+  assert.equal(await button.getAttribute("aria-pressed"), "false");
+
   async function share() {
     const prompt = page.waitForEvent("dialog");
     const click = button.tap();
@@ -75,6 +90,13 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
     };
   });
   await share();
+  // "Stop mic" confirms the start command. A subsequent live heartbeat
+  // confirms the host has accepted audio from this connection.
+  await socket.waitForEvent("framereceived", ({ payload }) => {
+    const message = JSON.parse(String(payload));
+    return message.t === "mic-state" && message.state === "live";
+  });
+  assert(count() > 0);
   const sound = page.locator("#sound");
   await sound.tap();
   await frame.locator("#listen").tap();
@@ -104,5 +126,7 @@ export async function testMicrophone(page: Page, app: string, count: () => numbe
   await page.getByRole("button", { name: "Reload" }).tap();
   await page.getByRole("button", { name: "Share mic" }).waitFor();
   await frame.getByText("Ready", { exact: true }).waitFor();
-  console.log("Remote microphone signal, consent, track stop and navigation cleanup confirmed");
+  console.log(
+    "Microphone consent and signal after viewer reload, track stop and navigation cleanup confirmed",
+  );
 }
